@@ -107,6 +107,15 @@ public final class WidgetEditActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 150));
         lp.topMargin = Ui.dp(this, 6);
         card.addView(previewBox, lp);
+        card.addView(Ui.button(this, "キャンバス全体を全画面プレビュー",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        Intent i = new Intent(WidgetEditActivity.this,
+                                PreviewActivity.class);
+                        i.putExtra(PreviewActivity.EXTRA_CANVAS_ID, canvas.id);
+                        startActivity(i);
+                    }
+                }), Ui.matchWrap());
         return card;
     }
 
@@ -347,6 +356,20 @@ public final class WidgetEditActivity extends Activity {
                         }
                     }));
         }
+        if (!Model.TYPE_IMAGE.equals(widget.type)) {
+            card.addView(sliderTenths("文字の縁取りの太さ", widget.outlineWidth, 0, 40,
+                    new SliderListener() {
+                        @Override public void onChange(int v) {
+                            widget.outlineWidth = v; save();
+                        }
+                    }));
+            card.addView(colorPicker("縁取りの色", widget.outlineColor,
+                    new ColorListener() {
+                        @Override public void onColor(int argb) {
+                            widget.outlineColor = argb; save();
+                        }
+                    }));
+        }
         card.addView(slider("角の丸み", widget.cornerDp, 0, 48, "dp",
                 new SliderListener() {
                     @Override public void onChange(int v) { widget.cornerDp = v; save(); }
@@ -490,6 +513,34 @@ public final class WidgetEditActivity extends Activity {
             public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
                 int v = min + progress;
                 head.setText(label + ": " + v + unit);
+                if (fromUser) listener.onChange(v);
+            }
+
+            @Override public void onStartTrackingTouch(SeekBar sb) {}
+            @Override public void onStopTrackingTouch(SeekBar sb) {}
+        });
+        box.addView(bar, Ui.matchWrap());
+        return box;
+    }
+
+    /** Slider whose value is in tenths (e.g. outline width 12 = 1.2dp). */
+    private LinearLayout sliderTenths(String label, int value, final int min, int max,
+                                      final SliderListener listener) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, Ui.dp(this, 6), 0, 0);
+        final TextView head = Ui.text(this,
+                label + ": " + (value / 10f) + "dp", 13, Ui.MUTED, true);
+        box.addView(head);
+        SeekBar bar = new SeekBar(this);
+        bar.setMax(max - min);
+        bar.setProgress(value - min);
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar sb, int progress, boolean fromUser) {
+                int v = min + progress;
+                head.setText(label + ": " + (v / 10f) + "dp"
+                        + (v == 0 ? "（なし）" : ""));
                 if (fromUser) listener.onChange(v);
             }
 

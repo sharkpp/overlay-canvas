@@ -214,6 +214,37 @@ public final class PlacementActivity extends Activity {
         }), Ui.weight());
         bar.addView(row4);
 
+        LinearLayout row5 = Ui.row(this);
+        row5.addView(Ui.button(this, "全画面プレビュー", new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Intent i = new Intent(PlacementActivity.this, PreviewActivity.class);
+                i.putExtra(PreviewActivity.EXTRA_CANVAS_ID, canvas.id);
+                startActivity(i);
+            }
+        }), Ui.weight());
+        row5.addView(Ui.text(this, "他アプリ上でプレビュー", 13, Ui.INK, false));
+        Switch previewSwitch = new Switch(this);
+        previewSwitch.setChecked(canvas.id.equals(store.previewCanvasId()));
+        editor.previewOverlayActive = previewSwitch.isChecked();
+        previewSwitch.setOnCheckedChangeListener(
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(CompoundButton b, boolean checked) {
+                        if (checked && !Perms.canOverlay(PlacementActivity.this)) {
+                            startActivity(Perms.overlayIntent(PlacementActivity.this));
+                            b.setChecked(false);
+                            return;
+                        }
+                        store.setPreviewCanvasId(checked ? canvas.id : null);
+                        editor.previewOverlayActive = checked;
+                        editor.invalidate();
+                        if (checked) OverlayService.start(PlacementActivity.this);
+                        else OverlayService.refresh(PlacementActivity.this);
+                    }
+                });
+        row5.addView(previewSwitch);
+        bar.addView(row5);
+
         TextView hint = Ui.text(this,
                 "ドラッグで移動、右下の■で拡大縮小、ピンチで拡大して細かく配置できます。"
                         + "拡大中は空き場所のドラッグで表示位置をずらせます。",

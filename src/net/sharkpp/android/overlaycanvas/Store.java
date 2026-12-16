@@ -25,6 +25,7 @@ public final class Store {
     private static final String PREFS = "overlaycanvas";
     private static final String KEY_CONFIG = "config";
     private static final String KEY_VERSION = "configVersion";
+    private static final String KEY_PREVIEW = "previewCanvasId";
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -50,6 +51,22 @@ public final class Store {
                 .putString(KEY_CONFIG, Json.write(config.toMap(false)))
                 .putLong(KEY_VERSION, System.currentTimeMillis())
                 .apply();
+    }
+
+    /**
+     * Canvas being previewed while editing: shown by the service
+     * regardless of orientation / target app, until cleared.
+     */
+    public String previewCanvasId() {
+        return prefs.getString(KEY_PREVIEW, null);
+    }
+
+    public void setPreviewCanvasId(String id) {
+        SharedPreferences.Editor e = prefs.edit();
+        if (id == null) e.remove(KEY_PREVIEW);
+        else e.putString(KEY_PREVIEW, id);
+        e.putLong(KEY_VERSION, System.currentTimeMillis());
+        e.apply();
     }
 
     /** Changes on every save; the service polls it to pick up edits. */

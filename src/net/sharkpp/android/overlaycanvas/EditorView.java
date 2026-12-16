@@ -28,6 +28,8 @@ public final class EditorView extends View {
     /** Width/height of the previewed screen (portrait < 1 < landscape). */
     private float aspect = 0.46f;
     public boolean gridSnap = true;
+    /** True while the real overlay preview is drawn over this editor. */
+    public boolean previewOverlayActive = false;
     public int gridSize = 25;
 
     private float zoom = 1f;
@@ -208,9 +210,16 @@ public final class EditorView extends View {
         }
 
         WidgetView.State sample = WidgetView.State.sample();
+        // While the real preview overlay is on top, fade the editor's own
+        // rendering so the two do not fight.
+        int layer = -1;
+        if (previewOverlayActive) {
+            layer = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 70);
+        }
         for (Model.WidgetDef def : canvasDef.widgets) {
             drawWidget(canvas, def, widgetRect(def, c), sample, false);
         }
+        if (layer >= 0) canvas.restoreToCount(layer);
 
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2f);
@@ -259,13 +268,23 @@ public final class EditorView extends View {
         if (label.length() == 0) return;
         float textSize = Math.max(9f, Math.min(r.height() * 0.42f, r.width() / 4.5f));
         if (thumbnail) textSize = Math.max(7f, Math.min(textSize, 13f));
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(def.fgColor);
         paint.setTextSize(textSize);
         paint.setTextAlign(Paint.Align.CENTER);
         String[] lines = label.split("\n");
         float lineH = textSize * 1.15f;
         float startY = r.centerY() - lineH * (lines.length - 1) / 2f + textSize * 0.35f;
+        if (def.outlineWidth > 0) {
+            float density = getResources().getDisplayMetrics().density;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(def.outlineWidth / 10f * density * 2f);
+            paint.setColor(def.outlineColor);
+            for (int i = 0; i < lines.length; i++) {
+                canvas.drawText(lines[i], r.centerX(), startY + i * lineH, paint);
+            }
+        }
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(def.fgColor);
         for (int i = 0; i < lines.length; i++) {
             canvas.drawText(lines[i], r.centerX(), startY + i * lineH, paint);
         }

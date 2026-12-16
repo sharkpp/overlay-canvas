@@ -112,6 +112,20 @@ public final class TestMain {
                 && "yyyy年M月d日".equals(backClock.clockFormats.get(2)),
                 "clock formats round-trip");
 
+        clock.outlineWidth = 25;
+        clock.outlineColor = 0xFF112233;
+        String outlineJson = Json.write(config.toMap(false));
+        Model.WidgetDef backOutline = Model.Config.fromMap(
+                Json.asMap(Json.parse(outlineJson))).canvases.get(1).widgets.get(1);
+        check(backOutline.outlineWidth == 25 && backOutline.outlineColor == 0xFF112233,
+                "text outline round-trip");
+        // Old configs without outline fields get the readable default.
+        Map<String, Object> legacy = Json.asMap(Json.parse(
+                "{\"canvases\":[{\"widgets\":[{\"type\":\"clock\"}]}]}"));
+        Model.WidgetDef legacyWidget =
+                Model.Config.fromMap(legacy).canvases.get(0).widgets.get(0);
+        check(legacyWidget.outlineWidth == 12, "legacy config gets default outline");
+
         // Export without image data must not embed it.
         String local = Json.write(config.toMap(false));
         check(!local.contains("aGVsbG8="), "local save excludes image data");

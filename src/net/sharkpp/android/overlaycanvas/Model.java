@@ -79,6 +79,9 @@ public final class Model {
         public int bgAlpha = 35;
         public int textSizeSp = 20;
         public int cornerDp = 12;
+        /** Text outline width in tenths of a dp (12 = 1.2dp); 0 = none. */
+        public int outlineWidth = 12;
+        public int outlineColor = 0xFF000000;
 
         // clock: up to 3 format lines (SimpleDateFormat patterns)
         public List<String> clockFormats = new ArrayList<String>();
@@ -138,6 +141,7 @@ public final class Model {
             alpha = clamp(alpha, 5, 100);
             bgAlpha = clamp(bgAlpha, 0, 100);
             textSizeSp = clamp(textSizeSp, 8, 96);
+            outlineWidth = clamp(outlineWidth, 0, 40);
             cornerDp = clamp(cornerDp, 0, 48);
             maxIcons = clamp(maxIcons, 1, 16);
         }
@@ -154,6 +158,8 @@ public final class Model {
             m.put("bgAlpha", bgAlpha);
             m.put("textSizeSp", textSizeSp);
             m.put("cornerDp", cornerDp);
+            m.put("outlineWidth", outlineWidth);
+            m.put("outlineColor", hex(outlineColor));
             if (TYPE_CLOCK.equals(type)) {
                 List<Object> f = new ArrayList<Object>();
                 for (String s : clockFormats) f.add(s);
@@ -193,6 +199,9 @@ public final class Model {
             w.bgAlpha = Json.num(m, "bgAlpha", 35);
             w.textSizeSp = Json.num(m, "textSizeSp", 20);
             w.cornerDp = Json.num(m, "cornerDp", 12);
+            // Configs from before outlines existed get a readable default.
+            w.outlineWidth = Json.num(m, "outlineWidth", 12);
+            w.outlineColor = parseHex(Json.str(m, "outlineColor", "#000000"), 0xFF000000);
             for (Object o : Json.asList(m.get("clockFormats"))) {
                 if (o instanceof String) w.clockFormats.add((String) o);
             }

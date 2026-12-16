@@ -9,15 +9,8 @@ import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.Context;
 import android.content.Intent;
-import android.content.IntentFilter;
 import android.graphics.PixelFormat;
 import android.graphics.Point;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
-import android.net.wifi.WifiInfo;
-import android.net.wifi.WifiManager;
-import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -102,6 +95,7 @@ public final class OverlayService extends Service {
             Model.Config c = store.load();
             c.overlayEnabled = false;
             store.save(c);
+            store.setPreviewCanvasId(null);
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -138,7 +132,7 @@ public final class OverlayService extends Service {
             loadedVersion = v;
             shownSignature = ""; // rebuild with new definitions
         }
-        if (!config.overlayEnabled) {
+        if (!config.overlayEnabled && store.previewCanvasId() == null) {
             stopSelf();
             return;
         }
@@ -150,10 +144,20 @@ public final class OverlayService extends Service {
         List<Model.CanvasDef> matched = new ArrayList<Model.CanvasDef>();
         StringBuilder sig = new StringBuilder();
         sig.append(size.x).append('x').append(size.y).append('|').append(loadedVersion);
-        for (Model.CanvasDef c : config.canvases) {
-            if (c.matches(landscape, fg, getPackageName())) {
-                matched.add(c);
-                sig.append('|').append(c.id);
+        String previewId = store.previewCanvasId();
+        Model.CanvasDef preview = previewId == null ? null : config.findCanvas(previewId);
+        if (preview != null) {
+            // Editing preview: show only this canvas, whatever the
+            // orientation / foreground app, including over our settings.
+            matched.add(preview);
+            sig.append("|preview:").append(preview.id);
+        } else {
+            if (previewId != null) store.setPreviewCanvasId(null); // canvas deleted
+            for (Model.CanvasDef c : config.canvases) {
+                if (c.matches(landscape, fg, getPackageName())) {
+                    matched.add(c);
+                    sig.append('|').append(c.id);
+                }
             }
         }
 
@@ -161,7 +165,7 @@ public final class OverlayService extends Service {
             shownSignature = sig.toString();
             rebuildWindow(matched, size);
         }
-        WidgetView.State state = buildState();
+        WidgetView.State state = LiveState.build(this);
         for (WidgetView wv : widgetViews) wv.update(state);
     }
 
@@ -186,18 +190,31 @@ public final class OverlayService extends Service {
             }
         }
 
+        // Explicit physical-display size at (0,0): MATCH_PARENT overlay
+        // windows get inset by the status bar / cutout, which left a gap
+        // at the top even for widgets placed at y=0% over fullscreen apps.
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
+                size.x,
+                size.y,
                 Build.VERSION.SDK_INT >= 26
                         ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
                         : WindowManager.LayoutParams.TYPE_PHONE,
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                         | WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                         | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                        | WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP | Gravity.START;
+        params.x = 0;
+        params.y = 0;
+        if (Build.VERSION.SDK_INT >= 30) {
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+        } else if (Build.VERSION.SDK_INT >= 28) {
+            params.layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        }
         try {
             wm.addView(root, params);
         } catch (Exception e) {
@@ -219,13 +236,11 @@ public final class OverlayService extends Service {
     }
 
     private Point screenSize() {
+        // Physical display size, including the cutout area and the space
+        // under hidden status/navigation bars. Window metrics would shrink
+        // when bars are visible and shift widgets in fullscreen apps.
         Point p = new Point();
-        if (Build.VERSION.SDK_INT >= 30) {
-            android.graphics.Rect r = wm.getCurrentWindowMetrics().getBounds();
-            p.set(r.width(), r.height());
-        } else {
-            wm.getDefaultDisplay().getRealSize(p);
-        }
+        wm.getDefaultDisplay().getRealSize(p);
         return p;
     }
 
@@ -254,76 +269,6 @@ public final class OverlayService extends Service {
         }
         lastFgQuery = now;
         return lastFgPkg;
-    }
-
-    // ---------------------------------------------------------------- state
-
-    private WidgetView.State buildState() {
-        WidgetView.State s = new WidgetView.State();
-
-        Intent battery = registerReceiver(null,
-                new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (battery != null) {
-            int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-            int scale = battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
-            if (level >= 0 && scale > 0) s.batteryPct = level * 100 / scale;
-            int status = battery.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-            s.charging = status == BatteryManager.BATTERY_STATUS_CHARGING
-                    || status == BatteryManager.BATTERY_STATUS_FULL;
-        }
-
-        ConnectivityManager cm =
-                (ConnectivityManager) getSystemService(CONNECTIVITY_SERVICE);
-        if (cm != null) {
-            Network net = cm.getActiveNetwork();
-            NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
-            if (caps == null) {
-                s.networkLabel = "オフライン";
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                s.networkLabel = "Wi-Fi";
-                s.ssid = wifiSsid();
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                s.networkLabel = "モバイル";
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                s.networkLabel = "有線";
-            } else if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                s.networkLabel = "VPN";
-            } else {
-                s.networkLabel = "接続中";
-            }
-            if (caps != null && !caps.hasCapability(
-                    NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                // Connected to a network without internet (e.g. captive portal).
-                if (!"オフライン".equals(s.networkLabel)) {
-                    s.networkLabel = s.networkLabel + " (ネットなし)";
-                }
-            }
-        }
-
-        s.notificationAccess = Perms.hasNotificationListener(this);
-        if (s.notificationAccess) {
-            s.notifications = NotificationListener.snapshot(getPackageName());
-        }
-        return s;
-    }
-
-    private String wifiSsid() {
-        try {
-            WifiManager wifi = (WifiManager) getApplicationContext()
-                    .getSystemService(WIFI_SERVICE);
-            if (wifi == null) return "";
-            WifiInfo info = wifi.getConnectionInfo();
-            if (info == null || info.getSSID() == null) return "";
-            String ssid = info.getSSID();
-            if (ssid.startsWith("\"") && ssid.endsWith("\"") && ssid.length() > 1) {
-                ssid = ssid.substring(1, ssid.length() - 1);
-            }
-            // Without location permission Android reports this placeholder.
-            if ("<unknown ssid>".equals(ssid)) return "";
-            return ssid;
-        } catch (Exception e) {
-            return "";
-        }
     }
 
     // ----------------------------------------------------------- notification

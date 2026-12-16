@@ -138,7 +138,8 @@ public final class MainActivity extends Activity {
 
         body.addView(Ui.text(this, "キャンバス", 17, Ui.INK, true));
         TextView hint = Ui.text(this,
-                "条件（向き・アプリ）に合うキャンバスがすべて重なって表示されます。"
+                "カードをタップするとキャンバスの編集画面が開きます。"
+                        + "条件（向き・アプリ）に合うキャンバスがすべて重なって表示されます。"
                         + "並び順が重なり順です（下のものが手前）。",
                 12, Ui.MUTED, false);
         hint.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
@@ -213,6 +214,25 @@ public final class MainActivity extends Activity {
         });
         row.addView(sw);
         card.addView(row);
+        String previewId = store.previewCanvasId();
+        Model.CanvasDef preview = previewId == null ? null : config.findCanvas(previewId);
+        if (preview != null) {
+            LinearLayout previewRow = Ui.row(this);
+            previewRow.setPadding(0, Ui.dp(this, 8), 0, 0);
+            previewRow.addView(Ui.text(this,
+                    "プレビュー表示中: " + preview.name
+                            + "（向き・アプリを問わずこのキャンバスだけ表示）",
+                    13, Ui.WARN, true), Ui.weight());
+            previewRow.addView(Ui.button(this, "プレビュー終了",
+                    new View.OnClickListener() {
+                        @Override public void onClick(View v) {
+                            store.setPreviewCanvasId(null);
+                            OverlayService.refresh(MainActivity.this);
+                            rebuild();
+                        }
+                    }));
+            card.addView(previewRow);
+        }
         return card;
     }
 
@@ -257,7 +277,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout buttons = Ui.row(this);
         buttons.setPadding(0, Ui.dp(this, 8), 0, 0);
-        buttons.addView(Ui.button(this, "編集", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, "キャンバスを編集", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 canvasId = c.id;
                 screen = SCREEN_CANVAS;
@@ -284,6 +304,14 @@ public final class MainActivity extends Activity {
             @Override public void onClick(View v) { confirmDeleteCanvas(c); }
         }));
         card.addView(buttons);
+        // Tapping anywhere else on the card also opens the editor.
+        card.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                canvasId = c.id;
+                screen = SCREEN_CANVAS;
+                rebuild();
+            }
+        });
         return card;
     }
 
@@ -355,7 +383,69 @@ public final class MainActivity extends Activity {
 
     // ------------------------------------------------------------ canvas
 
+    /** Editing preview: full-screen, or forced onto other apps. */
+    private LinearLayout previewCard(final Model.CanvasDef c) {
+        LinearLayout card = Ui.card(this);
+        card.addView(Ui.text(this, "プレビュー", 15, Ui.INK, true));
+        boolean landscape = Model.ORIENT_LANDSCAPE.equals(c.orientation);
+        ThumbnailView thumb = new ThumbnailView(this, c, store);
+        LinearLayout.LayoutParams thumbLp = landscape
+                ? new LinearLayout.LayoutParams(Ui.dp(this, 260), Ui.dp(this, 140))
+                : new LinearLayout.LayoutParams(Ui.dp(this, 140), Ui.dp(this, 260));
+        thumbLp.gravity = Gravity.CENTER_HORIZONTAL;
+        thumbLp.topMargin = Ui.dp(this, 6);
+        thumbLp.bottomMargin = Ui.dp(this, 6);
+        card.addView(thumb, thumbLp);
+        card.addView(Ui.button(this, "全画面でプレビュー", new View.OnClickListener() {
+            @Override public void onClick(View v) { openPreview(c); }
+        }), Ui.matchWrap());
+        LinearLayout row = Ui.row(this);
+        row.setPadding(0, Ui.dp(this, 6), 0, 0);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.addView(Ui.text(this, "他のアプリの上でプレビュー", 14, Ui.INK, false));
+        texts.addView(Ui.text(this,
+                "オンの間、このキャンバスだけが向き・アプリを問わず表示されます。"
+                        + "ゲームなどに切り替えて確認できます。",
+                12, Ui.MUTED, false));
+        row.addView(texts, Ui.weight());
+        Switch sw = new Switch(this);
+        sw.setChecked(c.id.equals(store.previewCanvasId()));
+        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
+            @Override
+            public void onCheckedChanged(CompoundButton b, boolean checked) {
+                setPreview(c, checked, b);
+            }
+        });
+        row.addView(sw);
+        card.addView(row);
+        return card;
+    }
+
+    private void openPreview(Model.CanvasDef c) {
+        Intent i = new Intent(this, PreviewActivity.class);
+        i.putExtra(PreviewActivity.EXTRA_CANVAS_ID, c.id);
+        startActivity(i);
+    }
+
+    private void setPreview(Model.CanvasDef c, boolean checked, CompoundButton toggle) {
+        if (checked && !Perms.canOverlay(this)) {
+            startActivity(Perms.overlayIntent(this));
+            toggle.setChecked(false);
+            return;
+        }
+        store.setPreviewCanvasId(checked ? c.id : null);
+        if (checked) {
+            OverlayService.start(this);
+            Toast.makeText(this, "プレビュー表示中です。アプリを切り替えて確認できます",
+                    Toast.LENGTH_SHORT).show();
+        } else {
+            OverlayService.refresh(this);
+        }
+    }
+
     private void rebuildCanvas(final Model.CanvasDef c) {
+        body.addView(previewCard(c));
         LinearLayout card = Ui.card(this);
         card.addView(Ui.text(this, "名前", 13, Ui.MUTED, true));
         EditText name = new EditText(this);
@@ -641,7 +731,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout about = Ui.card(this);
         about.addView(Ui.text(this, "バージョン情報", 16, Ui.INK, true));
-        about.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas) v0.1.0\n"
+        about.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas) v0.2.0\n"
                 + "ライセンス: MIT", 13, Ui.MUTED, false));
         body.addView(about);
     }

@@ -134,15 +134,53 @@ public final class WidgetView extends FrameLayout {
     }
 
     private TextView makeText(String s) {
-        TextView tv = new TextView(getContext());
+        OutlinedTextView tv = new OutlinedTextView(getContext(), def);
         tv.setText(s);
         tv.setTextColor(def.fgColor);
         tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, def.textSizeSp);
         tv.setTypeface(Typeface.DEFAULT_BOLD);
         tv.setIncludeFontPadding(false);
-        // Soft shadow keeps text readable over bright apps.
-        tv.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
+        if (def.outlineWidth <= 0) {
+            // Soft shadow keeps text readable over bright apps.
+            tv.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
+        }
         return tv;
+    }
+
+    /** Text drawn twice: outline stroke first, then the fill on top. */
+    static final class OutlinedTextView extends TextView {
+        private final Model.WidgetDef def;
+
+        OutlinedTextView(Context ctx, Model.WidgetDef def) {
+            super(ctx);
+            this.def = def;
+            int pad = outlinePx();
+            setPadding(pad, pad, pad, pad);
+        }
+
+        private int outlinePx() {
+            float density = getResources().getDisplayMetrics().density;
+            return Math.round(def.outlineWidth / 10f * density);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            int width = outlinePx();
+            if (width <= 0) {
+                super.onDraw(canvas);
+                return;
+            }
+            int fill = getCurrentTextColor();
+            Paint paint = getPaint();
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(width * 2f);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            setTextColor(def.outlineColor);
+            super.onDraw(canvas);
+            paint.setStyle(Paint.Style.FILL);
+            setTextColor(fill);
+            super.onDraw(canvas);
+        }
     }
 
     private int dp(int v) {
