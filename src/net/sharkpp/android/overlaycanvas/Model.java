@@ -57,6 +57,23 @@ public final class Model {
         return v < lo ? lo : (v > hi ? hi : v);
     }
 
+    /**
+     * Scale factor (<= 1) that shrinks text measured at its configured
+     * size to fit the widget box. Shared by the real widget rendering and
+     * the placement editor / thumbnail, so editing looks like the preview
+     * and text is never clipped by a too-small widget.
+     */
+    public static float textFitScale(float maxLineWidth, float lineHeight, int lines,
+                                     float availWidth, float availHeight) {
+        if (maxLineWidth <= 0 || lineHeight <= 0 || lines <= 0
+                || availWidth <= 0 || availHeight <= 0) {
+            return 1f;
+        }
+        float scale = Math.min(availWidth / maxLineWidth,
+                availHeight / (lineHeight * lines));
+        return Math.min(1f, scale);
+    }
+
     /** Snap a normalized coordinate to the grid when snapping is on. */
     public static int snap(int v, int gridSize, boolean enabled) {
         if (!enabled || gridSize <= 0) return v;

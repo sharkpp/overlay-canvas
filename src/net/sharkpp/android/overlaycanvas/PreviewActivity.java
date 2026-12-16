@@ -60,11 +60,25 @@ public final class PreviewActivity extends Activity {
         } else if (Model.ORIENT_LANDSCAPE.equals(canvas.orientation)) {
             setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
         }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        // True full screen including the cutout area, so y=0% is the
+        // physical top edge just like the overlay over a fullscreen app.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
         if (android.os.Build.VERSION.SDK_INT >= 30) {
-            getWindow().getAttributes().layoutInDisplayCutoutMode =
+            getWindow().setDecorFitsSystemWindows(false);
+            WindowManager.LayoutParams attrs = getWindow().getAttributes();
+            attrs.layoutInDisplayCutoutMode =
                     WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+            getWindow().setAttributes(attrs);
         }
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                        | View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
 
         root = new FrameLayout(this);
         applyBackground();
@@ -124,7 +138,7 @@ public final class PreviewActivity extends Activity {
     private LinearLayout controls() {
         LinearLayout bar = Ui.row(this);
         bar.setBackgroundColor(0xCC212121);
-        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 6));
+        bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 22));
         TextView label = Ui.text(this, "プレビュー: " + canvas.name, 13, 0xFFFFFFFF, true);
         bar.addView(label, Ui.weight());
         bar.addView(Ui.button(this, "背景切替", new View.OnClickListener() {

@@ -32,7 +32,11 @@ public final class ThumbnailView extends View {
                     c.top + w.y / 1000f * c.height(),
                     c.left + (w.x + w.w) / 1000f * c.width(),
                     c.top + (w.y + w.h) / 1000f * c.height());
-            painter.drawWidget(canvas, w, r, sample, true);
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            int ref = Model.ORIENT_LANDSCAPE.equals(def.orientation)
+                    ? Math.max(dm.widthPixels, dm.heightPixels)
+                    : Math.min(dm.widthPixels, dm.heightPixels);
+            painter.drawWidget(canvas, w, r, sample, c.width() / ref);
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(2f);

@@ -217,7 +217,8 @@ public final class EditorView extends View {
             layer = canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), 70);
         }
         for (Model.WidgetDef def : canvasDef.widgets) {
-            drawWidget(canvas, def, widgetRect(def, c), sample, false);
+            drawWidget(canvas, def, widgetRect(def, c), sample,
+                    c.width() / referenceScreenWidth());
         }
         if (layer >= 0) canvas.restoreToCount(layer);
 
@@ -240,9 +241,22 @@ public final class EditorView extends View {
         }
     }
 
-    /** Shared with the settings-list thumbnail. */
+    /**
+     * Physical screen width (px) for the previewed orientation. Editor
+     * text is sized as real sp * (editor canvas width / this), matching
+     * the overlay/preview rendering instead of fitting by eye.
+     */
+    float referenceScreenWidth() {
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        int shortSide = Math.min(dm.widthPixels, dm.heightPixels);
+        int longSide = Math.max(dm.widthPixels, dm.heightPixels);
+        return aspect > 1f ? longSide : shortSide;
+    }
+
+    /** Shared with the settings-list thumbnail. scale = drawn canvas
+     *  width / physical screen width for that orientation. */
     void drawWidget(Canvas canvas, Model.WidgetDef def, RectF r,
-                    WidgetView.State sample, boolean thumbnail) {
+                    WidgetView.State sample, float scale) {
         float radius = Math.min(r.width(), r.height()) * 0.12f;
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Model.withAlphaPercent(def.bgColor, Math.max(def.bgAlpha, 25)));
@@ -266,18 +280,33 @@ public final class EditorView extends View {
 
         String label = sampleLabel(def, sample);
         if (label.length() == 0) return;
-        float textSize = Math.max(9f, Math.min(r.height() * 0.42f, r.width() / 4.5f));
-        if (thumbnail) textSize = Math.max(7f, Math.min(textSize, 13f));
+        float density = getResources().getDisplayMetrics().density;
+        float textSize = def.textSizeSp * density * scale;
+        paint.setTextSize(textSize);
+        paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        String[] fitLines = label.split("\n");
+        float maxWidth = 0;
+        for (String line : fitLines) {
+            maxWidth = Math.max(maxWidth, paint.measureText(line));
+        }
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        float outline = def.outlineWidth / 10f * density * scale * 2f;
+        float widthFraction = Model.TYPE_BATTERY.equals(def.type) && def.showIndicator
+                ? 0.55f : 1f;
+        float fit = Model.textFitScale(maxWidth, fm.descent - fm.ascent,
+                fitLines.length,
+                r.width() * widthFraction - 16f * density * scale - outline,
+                r.height() - 8f * density * scale - outline);
+        textSize = Math.max(4f, textSize * fit);
         paint.setTextSize(textSize);
         paint.setTextAlign(Paint.Align.CENTER);
         String[] lines = label.split("\n");
         float lineH = textSize * 1.15f;
         float startY = r.centerY() - lineH * (lines.length - 1) / 2f + textSize * 0.35f;
         if (def.outlineWidth > 0) {
-            float density = getResources().getDisplayMetrics().density;
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(def.outlineWidth / 10f * density * 2f);
+            paint.setStrokeWidth(def.outlineWidth / 10f * density * scale * 2f);
             paint.setColor(def.outlineColor);
             for (int i = 0; i < lines.length; i++) {
                 canvas.drawText(lines[i], r.centerX(), startY + i * lineH, paint);

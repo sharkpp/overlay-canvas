@@ -731,7 +731,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout about = Ui.card(this);
         about.addView(Ui.text(this, "バージョン情報", 16, Ui.INK, true));
-        about.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas) v0.2.0\n"
+        about.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas) v0.2.1\n"
                 + "ライセンス: MIT", 13, Ui.MUTED, false));
         body.addView(about);
     }

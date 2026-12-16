@@ -59,6 +59,7 @@ public final class WidgetView extends FrameLayout {
     private LinearLayout notifRow;
     private TextView notifCount;
     private String lastNotifSignature = null;
+    private State lastState = null;
 
     public WidgetView(Context ctx, Model.WidgetDef def, Store store) {
         super(ctx);
@@ -71,6 +72,8 @@ public final class WidgetView extends FrameLayout {
         setBackground(bg);
         int pad = dp(8);
         setPadding(pad, dp(4), pad, dp(4));
+        setClipChildren(false);
+        setClipToPadding(false);
 
         if (Model.TYPE_IMAGE.equals(def.type)) {
             ImageView iv = new ImageView(ctx);
@@ -187,7 +190,70 @@ public final class WidgetView extends FrameLayout {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
 
+    @Override
+    protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        if (batteryIndicator != null && h > 0) {
+            int ih = Math.min(dp(Math.max(14, def.textSizeSp)),
+                    Math.max(dp(10), (h - dp(8)) * 3 / 4));
+            LinearLayout.LayoutParams lp =
+                    (LinearLayout.LayoutParams) batteryIndicator.getLayoutParams();
+            if (lp.height != ih) {
+                lp.height = ih;
+                lp.width = ih * 2;
+                batteryIndicator.setLayoutParams(lp);
+            }
+        }
+        if (lastState != null && (w != oldw || h != oldh)) {
+            lastNotifSignature = null; // icon size depends on height
+            update(lastState);
+        }
+    }
+
+    private int boxWidth() {
+        if (getWidth() > 0) return getWidth();
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        return lp != null && lp.width > 0 ? lp.width : 0;
+    }
+
+    private int boxHeight() {
+        if (getHeight() > 0) return getHeight();
+        android.view.ViewGroup.LayoutParams lp = getLayoutParams();
+        return lp != null && lp.height > 0 ? lp.height : 0;
+    }
+
+    /**
+     * Shrink text (never grow past the configured size) so it fits the
+     * widget box. The editor applies the same rule at editor scale, so
+     * what you arrange is what the preview / overlay shows.
+     */
+    private void fitText(TextView tv, String content, float baseSp,
+                         float widthFraction) {
+        int bw = boxWidth(), bh = boxHeight();
+        if (bw <= 0 || bh <= 0 || content.length() == 0) return;
+        float density = getResources().getDisplayMetrics().density;
+        float basePx = baseSp * density;
+        Paint paint = new Paint(tv.getPaint());
+        paint.setTextSize(basePx);
+        String[] lines = content.split("\n");
+        float maxWidth = 0;
+        for (String line : lines) {
+            maxWidth = Math.max(maxWidth, paint.measureText(line));
+        }
+        Paint.FontMetrics fm = paint.getFontMetrics();
+        float lineHeight = fm.descent - fm.ascent;
+        float outline = def.outlineWidth / 10f * density * 2f;
+        float availW = bw * widthFraction - getPaddingLeft() - getPaddingRight()
+                - tv.getPaddingLeft() - tv.getPaddingRight() - outline;
+        float availH = bh - getPaddingTop() - getPaddingBottom()
+                - tv.getPaddingTop() - tv.getPaddingBottom() - outline;
+        float scale = Model.textFitScale(maxWidth, lineHeight, lines.length,
+                availW, availH);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_PX, basePx * scale);
+    }
+
     public void update(State s) {
+        lastState = s;
         if (Model.TYPE_CLOCK.equals(def.type) && text != null) {
             StringBuilder sb = new StringBuilder();
             List<String> formats = def.clockFormats.isEmpty()
@@ -198,6 +264,7 @@ public final class WidgetView extends FrameLayout {
                 sb.append(formatClock(pattern, s.now));
             }
             text.setText(sb.toString());
+            fitText(text, sb.toString(), def.textSizeSp, 1f);
         } else if (Model.TYPE_NETWORK.equals(def.type) && text != null) {
             StringBuilder sb = new StringBuilder();
             if (def.showLabel) sb.append(s.networkLabel);
@@ -207,6 +274,7 @@ public final class WidgetView extends FrameLayout {
             }
             if (sb.length() == 0) sb.append(s.networkLabel);
             text.setText(sb.toString());
+            fitText(text, sb.toString(), def.textSizeSp, 1f);
         } else if (Model.TYPE_BATTERY.equals(def.type)) {
             if (batteryIndicator != null) {
                 batteryIndicator.setLevel(s.batteryPct, s.charging);
@@ -221,6 +289,8 @@ public final class WidgetView extends FrameLayout {
                     sb.append("充電中");
                 }
                 batteryText.setText(sb.toString());
+                fitText(batteryText, sb.toString(), def.textSizeSp,
+                        def.showIndicator ? 0.55f : 1f);
             }
         } else if (Model.TYPE_NOTIFICATIONS.equals(def.type) && notifRow != null) {
             updateNotifications(s);
@@ -263,6 +333,9 @@ public final class WidgetView extends FrameLayout {
             return;
         }
         int iconSize = dp(Math.max(16, def.textSizeSp));
+        if (boxHeight() > 0) {
+            iconSize = Math.min(iconSize, Math.max(dp(12), boxHeight() - dp(10)));
+        }
         for (int i = 0; i < shown; i++) {
             ImageView iv = new ImageView(getContext());
             Drawable d = s.notifications.get(i).icon.loadDrawable(getContext());

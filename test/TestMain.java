@@ -136,6 +136,14 @@ public final class TestMain {
                 && !copy.widgets.get(0).id.equals(extra.widgets.get(0).id),
                 "canvas copy has fresh ids");
 
+        // Text fit: shrink only, by the tighter dimension.
+        check(Model.textFitScale(100, 20, 1, 200, 40) == 1f, "text fit keeps size when roomy");
+        check(Math.abs(Model.textFitScale(200, 20, 1, 100, 40) - 0.5f) < 0.001f,
+                "text fit shrinks by width");
+        check(Math.abs(Model.textFitScale(100, 20, 2, 200, 20) - 0.5f) < 0.001f,
+                "text fit shrinks by height/lines");
+        check(Model.textFitScale(0, 20, 1, 100, 40) == 1f, "text fit guards empty measure");
+
         // Malformed JSON is rejected, not silently swallowed.
         boolean threw = false;
         try {

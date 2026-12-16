@@ -3,7 +3,6 @@ package net.sharkpp.android.overlaycanvas;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.util.DisplayMetrics;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CompoundButton;
@@ -81,9 +80,12 @@ public final class PlacementActivity extends Activity {
     }
 
     private float aspect() {
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        float portrait = Math.min(dm.widthPixels, dm.heightPixels)
-                / (float) Math.max(dm.widthPixels, dm.heightPixels);
+        // Physical display aspect (including cutout / hidden bars), the
+        // same rectangle the overlay and full-screen preview map onto.
+        android.graphics.Point size = new android.graphics.Point();
+        getWindowManager().getDefaultDisplay().getRealSize(size);
+        float portrait = Math.min(size.x, size.y)
+                / (float) Math.max(size.x, size.y);
         return previewLandscape ? 1f / portrait : portrait;
     }
 

@@ -104,7 +104,7 @@ public final class WidgetEditActivity extends Activity {
         previewBox = new FrameLayout(this);
         previewBox.setBackgroundColor(0xFF37474F);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 150));
+                LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 240));
         lp.topMargin = Ui.dp(this, 6);
         card.addView(previewBox, lp);
         card.addView(Ui.button(this, "キャンバス全体を全画面プレビュー",
@@ -125,9 +125,9 @@ public final class WidgetEditActivity extends Activity {
         WidgetView wv = new WidgetView(this, widget, store);
         int screenW = getResources().getDisplayMetrics().widthPixels;
         int screenH = getResources().getDisplayMetrics().heightPixels;
-        int w = Math.max(Ui.dp(this, 80), widget.w * screenW / Model.GRID);
-        int h = Math.max(Ui.dp(this, 40),
-                Math.min(Ui.dp(this, 140), widget.h * screenH / Model.GRID));
+        int w = Math.max(Ui.dp(this, 24), widget.w * screenW / Model.GRID);
+        int h = Math.max(Ui.dp(this, 16),
+                Math.min(Ui.dp(this, 220), widget.h * screenH / Model.GRID));
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 Math.min(w, screenW - Ui.dp(this, 60)), h);
         lp.gravity = Gravity.CENTER;
@@ -357,6 +357,10 @@ public final class WidgetEditActivity extends Activity {
                     }));
         }
         if (!Model.TYPE_IMAGE.equals(widget.type)) {
+            card.addView(Ui.text(this,
+                    "文字はウィジェットの大きさに収まるよう自動で縮小されます"
+                            + "（大きくしたいときはウィジェット自体を広げてください）。",
+                    12, Ui.MUTED, false));
             card.addView(sliderTenths("文字の縁取りの太さ", widget.outlineWidth, 0, 40,
                     new SliderListener() {
                         @Override public void onChange(int v) {
