@@ -26,6 +26,7 @@ public final class Store {
     private static final String KEY_CONFIG = "config";
     private static final String KEY_VERSION = "configVersion";
     private static final String KEY_PREVIEW = "previewCanvasId";
+    private static final String KEY_DEV_MODE = "developerMode";
 
     private final Context ctx;
     private final SharedPreferences prefs;
@@ -67,6 +68,15 @@ public final class Store {
         else e.putString(KEY_PREVIEW, id);
         e.putLong(KEY_VERSION, System.currentTimeMillis());
         e.apply();
+    }
+
+    /** Developer mode (double-tap the icon on the version page). */
+    public boolean developerMode() {
+        return prefs.getBoolean(KEY_DEV_MODE, false);
+    }
+
+    public void setDeveloperMode(boolean enabled) {
+        prefs.edit().putBoolean(KEY_DEV_MODE, enabled).apply();
     }
 
     /** Changes on every save; the service polls it to pick up edits. */
