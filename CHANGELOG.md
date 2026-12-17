@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.1 - 2026-12-17
+
+- フォアグラウンドサービスのタイプを dataSync から specialUse に変更。
+  dataSync 型の1日6時間上限と、BOOT_COMPLETED から開始できない制限を
+  避けるため。あわせてビルドを android-34 に対してコンパイルする
+  よう切り替え、サブタイプ宣言と
+  FOREGROUND_SERVICE_SPECIAL_USE 権限を追加。機能・画面の変更なし。
+
 ## 0.3.0 - 2026-12-16
 
 共通ルールの画面構成に統一。

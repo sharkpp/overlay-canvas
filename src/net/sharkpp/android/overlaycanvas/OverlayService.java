@@ -27,6 +27,11 @@ import java.util.List;
  * Foreground service that keeps the matching canvases on screen.
  * One full-screen, touch-through overlay window holds every widget of
  * every currently matching canvas (list order = stacking order).
+ *
+ * FGS type: specialUse on Android 14+ (continuous overlay display fits
+ * no other type). Unlike dataSync it has no 6-hour daily cap and is
+ * not barred from starting on BOOT_COMPLETED, so the overlay can stay
+ * on all day and come back after a reboot.
  */
 public final class OverlayService extends Service {
     public static final String ACTION_START = "net.sharkpp.android.overlaycanvas.START";
@@ -83,7 +88,12 @@ public final class OverlayService extends Service {
         store = new Store(this);
         wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         createChannel();
-        startForeground(NOTIF_ID, buildNotification());
+        if (Build.VERSION.SDK_INT >= 34) {
+            // ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            startForeground(NOTIF_ID, buildNotification(), 1 << 30);
+        } else {
+            startForeground(NOTIF_ID, buildNotification());
+        }
         running = true;
         handler.post(tick);
     }

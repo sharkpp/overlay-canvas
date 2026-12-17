@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.3.0";
+    private static final String VERSION = "0.3.1";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
