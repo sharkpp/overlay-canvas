@@ -74,6 +74,27 @@ public final class Model {
         return Math.min(1f, scale);
     }
 
+    /**
+     * Parse a percent input; null when empty, non-numeric, or out of
+     * range. Numeric fields validate with this on focus loss and restore
+     * the previous value when it returns null (shared numeric-field rule:
+     * right-aligned, clearable while focused, unit shown inside in grey).
+     */
+    public static Float parsePercent(String text, float min, float max) {
+        if (text == null) return null;
+        String t = text.trim();
+        if (t.length() == 0) return null;
+        try {
+            float v = Float.parseFloat(t);
+            if (Float.isNaN(v) || Float.isInfinite(v) || v < min || v > max) {
+                return null;
+            }
+            return v;
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
     /** Snap a normalized coordinate to the grid when snapping is on. */
     public static int snap(int v, int gridSize, boolean enabled) {
         if (!enabled || gridSize <= 0) return v;

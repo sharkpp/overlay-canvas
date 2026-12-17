@@ -446,17 +446,17 @@ public final class WidgetEditActivity extends Activity {
         card.addView(Ui.text(this,
                 "配置画面でのドラッグでも変えられます。ここでは数値で細かく指定できます。",
                 12, Ui.MUTED, false));
-        final EditText x = percentField("左端 X", widget.x);
-        final EditText y = percentField("上端 Y", widget.y);
-        final EditText w = percentField("幅", widget.w);
-        final EditText h = percentField("高さ", widget.h);
+        final EditText x = percentField(widget.x, 0f, 100f);
+        final EditText y = percentField(widget.y, 0f, 100f);
+        final EditText w = percentField(widget.w, 0.1f, 100f);
+        final EditText h = percentField(widget.h, 0.1f, 100f);
         LinearLayout row1 = Ui.row(this);
-        row1.addView(labeled("左端 X %", x), Ui.weight());
-        row1.addView(labeled("上端 Y %", y), Ui.weight());
+        row1.addView(labeled("左端 X", x), Ui.weight());
+        row1.addView(labeled("上端 Y", y), Ui.weight());
         card.addView(row1);
         LinearLayout row2 = Ui.row(this);
-        row2.addView(labeled("幅 %", w), Ui.weight());
-        row2.addView(labeled("高さ %", h), Ui.weight());
+        row2.addView(labeled("幅", w), Ui.weight());
+        row2.addView(labeled("高さ", h), Ui.weight());
         card.addView(row2);
         card.addView(Ui.button(this, "位置と大きさを反映", new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -465,6 +465,12 @@ public final class WidgetEditActivity extends Activity {
                 widget.w = parsePercent(w, widget.w);
                 widget.h = parsePercent(h, widget.h);
                 save();
+                // Reflect clamping back into the fields (and their
+                // restore-on-invalid previous values).
+                setPercentField(x, widget.x);
+                setPercentField(y, widget.y);
+                setPercentField(w, widget.w);
+                setPercentField(h, widget.h);
                 Toast.makeText(WidgetEditActivity.this, "反映しました",
                         Toast.LENGTH_SHORT).show();
             }
@@ -476,16 +482,66 @@ public final class WidgetEditActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.addView(Ui.text(this, label, 12, Ui.MUTED, false));
-        box.addView(field, Ui.matchWrap());
+        // Unit shown in grey inside the field (shared numeric-field rule).
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(field, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT));
+        TextView unit = Ui.text(this, "%", 14, Ui.MUTED, false);
+        unit.setClickable(false);
+        unit.setFocusable(false);
+        FrameLayout.LayoutParams unitLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT,
+                FrameLayout.LayoutParams.WRAP_CONTENT);
+        unitLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        unitLp.rightMargin = Ui.dp(this, 8);
+        frame.addView(unit, unitLp);
+        box.addView(frame, Ui.matchWrap());
         return box;
     }
 
-    private EditText percentField(String label, int normalized) {
-        EditText et = new EditText(this);
+    /**
+     * Numeric percent field per the shared rule: right-aligned, clearable
+     * while focused, and on focus loss an empty/invalid value restores
+     * the previous one (kept in the tag).
+     */
+    private EditText percentField(int normalized, final float min, final float max) {
+        final EditText et = new EditText(this);
         et.setSingleLine(true);
         et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        et.setText(String.valueOf(normalized / 10f));
+        et.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        et.setPadding(Ui.dp(this, 8), et.getPaddingTop(),
+                Ui.dp(this, 30), et.getPaddingBottom());
+        setPercentField(et, normalized);
+        et.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            @Override
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) return;
+                Float value = Model.parsePercent(et.getText().toString(), min, max);
+                if (value == null) {
+                    et.setText(String.valueOf(et.getTag()));
+                } else {
+                    String formatted = formatPercent(value);
+                    et.setText(formatted);
+                    et.setTag(formatted);
+                }
+            }
+        });
         return et;
+    }
+
+    private void setPercentField(EditText et, int normalized) {
+        String formatted = formatPercent(normalized / 10f);
+        et.setText(formatted);
+        et.setTag(formatted);
+    }
+
+    private String formatPercent(float value) {
+        float rounded = Math.round(value * 10f) / 10f;
+        if (rounded == Math.floor(rounded)) {
+            return String.valueOf((int) rounded);
+        }
+        return String.format(java.util.Locale.US, "%.1f", rounded);
     }
 
     private int parsePercent(EditText et, int fallback) {

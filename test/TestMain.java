@@ -144,6 +144,16 @@ public final class TestMain {
                 "text fit shrinks by height/lines");
         check(Model.textFitScale(0, 20, 1, 100, 40) == 1f, "text fit guards empty measure");
 
+        // Percent input validation (focus-loss restore rule).
+        check(Model.parsePercent("12.5", 0f, 100f) == 12.5f, "percent parses");
+        check(Model.parsePercent(" 3 ", 0f, 100f) == 3f, "percent trims");
+        check(Model.parsePercent("", 0f, 100f) == null, "percent empty invalid");
+        check(Model.parsePercent("abc", 0f, 100f) == null, "percent non-numeric invalid");
+        check(Model.parsePercent("100.1", 0f, 100f) == null, "percent over range invalid");
+        check(Model.parsePercent("-1", 0f, 100f) == null, "percent under range invalid");
+        check(Model.parsePercent("0", 0.1f, 100f) == null, "percent size zero invalid");
+        check(Model.parsePercent("NaN", 0f, 100f) == null, "percent NaN invalid");
+
         // Malformed JSON is rejected, not silently swallowed.
         boolean threw = false;
         try {
