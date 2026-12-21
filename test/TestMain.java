@@ -47,6 +47,35 @@ public final class TestMain {
         check(targeted.matches(false, "own", "own"),
                 "explicitly targeting own app shows over settings");
 
+        // ---- WebAPK targeting (runs inside Chrome; class name tells it apart)
+        Model.CanvasDef webapk = new Model.CanvasDef();
+        webapk.apps.add("org.chromium.webapk.abc123");
+        check(webapk.matches(false, "com.android.chrome",
+                        "org.chromium.chrome.browser.webapps.WebApkActivity", "own"),
+                "webapk canvas shows for WebApkActivity");
+        check(webapk.matches(false, "com.android.chrome",
+                        "org.chromium.chrome.browser.webapps.WebappActivity", "own"),
+                "webapk canvas shows for WebappActivity");
+        check(!webapk.matches(false, "com.android.chrome",
+                        "org.chromium.chrome.browser.ChromeTabbedActivity", "own"),
+                "webapk canvas hides for ordinary Chrome");
+        check(!webapk.matches(false, "com.android.chrome", null, "own"),
+                "webapk canvas hides when class unknown");
+        check(!webapk.matches(false, "com.example.other",
+                        "org.chromium.chrome.browser.webapps.WebApkActivity", "own"),
+                "webapk class outside Chrome does not match");
+        check(webapk.matches(false, "org.chromium.webapk.abc123", null, "own"),
+                "webapk exact package still matches");
+        Model.CanvasDef chromeOnly = new Model.CanvasDef();
+        chromeOnly.apps.add("com.android.chrome");
+        check(chromeOnly.matches(false, "com.android.chrome",
+                        "org.chromium.chrome.browser.webapps.WebApkActivity", "own"),
+                "chrome-targeted canvas also shows over WebAPK (reported as Chrome)");
+        check(Model.isWebApkPackage("org.chromium.webapk.x"), "webapk package prefix");
+        check(!Model.isWebApkPackage("com.android.chrome"), "chrome is not webapk pkg");
+        check(!Model.isWebApkForeground(null, "WebApkActivity"),
+                "webapk foreground needs Chrome package");
+
         Model.CanvasDef disabled = new Model.CanvasDef();
         disabled.enabled = false;
         check(!disabled.matches(false, "com.example.app", "own"),

@@ -43,7 +43,7 @@ public final class MainActivity extends Activity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.3.2";
+    private static final String VERSION = "0.3.3";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -978,7 +978,7 @@ public final class MainActivity extends Activity {
                         + (preview == null ? "なし" : preview.name) + "\n"
                         + "キャンバス: " + config.canvases.size() + "件 / ウィジェット: "
                         + widgetCount + "個\n"
-                        + "前面アプリ（推定）: " + debugForegroundPackage() + "\n"
+                        + "前面アプリ（推定）: " + debugForeground() + "\n"
                         + "物理画面: " + size.x + " × " + size.y + " px\n"
                         + "設定バージョン: " + store.version(),
                 13, Ui.MUTED, false));
@@ -1032,7 +1032,8 @@ public final class MainActivity extends Activity {
         return v ? "許可済み" : "未許可";
     }
 
-    private String debugForegroundPackage() {
+    /** Foreground package + class; the class distinguishes WebAPK from Chrome. */
+    private String debugForeground() {
         if (!Perms.hasUsageAccess(this)) return "（使用状況へのアクセス未許可）";
         try {
             android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager)
@@ -1044,14 +1045,21 @@ public final class MainActivity extends Activity {
             android.app.usage.UsageEvents.Event e =
                     new android.app.usage.UsageEvents.Event();
             String fg = null;
+            String fgClass = null;
             while (events.hasNextEvent()) {
                 events.getNextEvent(e);
                 if (e.getEventType()
-                        == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND) {
+                                == android.app.usage.UsageEvents.Event.MOVE_TO_FOREGROUND
+                        || e.getEventType()
+                                == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED) {
                     fg = e.getPackageName();
+                    fgClass = e.getClassName();
                 }
             }
-            return fg == null ? "不明" : fg;
+            if (fg == null) return "不明";
+            return fg + "\n前面クラス: " + (fgClass == null ? "不明" : fgClass)
+                    + "\nWebAPK前面判定: "
+                    + (Model.isWebApkForeground(fg, fgClass) ? "WebAPK" : "WebAPKではない");
         } catch (Exception ex) {
             return "取得失敗";
         }

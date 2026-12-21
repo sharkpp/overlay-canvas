@@ -74,6 +74,22 @@ public final class Model {
         return Math.min(1f, scale);
     }
 
+    /** WebAPK packages are org.chromium.webapk.* (installed by Chrome). */
+    public static boolean isWebApkPackage(String pkg) {
+        return pkg != null && pkg.startsWith("org.chromium.webapk.");
+    }
+
+    /**
+     * A WebAPK is foreground when Chrome is the reported foreground
+     * package and the activity class is Chrome's WebAPK host activity.
+     * Ordinary Chrome tabs use other classes, so they do not match.
+     */
+    public static boolean isWebApkForeground(String fgPkg, String fgClass) {
+        if (!"com.android.chrome".equals(fgPkg) || fgClass == null) return false;
+        return fgClass.contains("WebApkActivity")
+                || fgClass.contains("WebappActivity");
+    }
+
     /**
      * Parse a percent input; null when empty, non-numeric, or out of
      * range. Numeric fields validate with this on focus loss and restore
@@ -290,15 +306,35 @@ public final class Model {
          * access); app-restricted canvases then stay hidden.
          * Our own settings screen hides all-app canvases so editing is not
          * covered, unless the user explicitly targeted our own package.
+         *
+         * WebAPKs (org.chromium.webapk.*) run inside Chrome, so usage
+         * events report com.android.chrome as the foreground package.
+         * They are told apart from ordinary Chrome by the event class
+         * name (WebApkActivity / WebappActivity; confirmed on device in
+         * Scoot Back! v0.7.4, 2026-12-21). Which WebAPK it is cannot be
+         * distinguished — the class name is shared — so a canvas
+         * targeting any WebAPK matches while any WebAPK is foreground.
          */
-        public boolean matches(boolean landscape, String fgPkg, String ownPkg) {
+        public boolean matches(boolean landscape, String fgPkg, String fgClass,
+                               String ownPkg) {
             if (!enabled) return false;
             if (ORIENT_PORTRAIT.equals(orientation) && landscape) return false;
             if (ORIENT_LANDSCAPE.equals(orientation) && !landscape) return false;
             if (apps.isEmpty()) {
                 return fgPkg == null || !fgPkg.equals(ownPkg);
             }
-            return fgPkg != null && apps.contains(fgPkg);
+            if (fgPkg == null) return false;
+            if (apps.contains(fgPkg)) return true;
+            if (isWebApkForeground(fgPkg, fgClass)) {
+                for (String app : apps) {
+                    if (isWebApkPackage(app)) return true;
+                }
+            }
+            return false;
+        }
+
+        public boolean matches(boolean landscape, String fgPkg, String ownPkg) {
+            return matches(landscape, fgPkg, null, ownPkg);
         }
 
         public Map<String, Object> toMap(boolean includeImageData) {

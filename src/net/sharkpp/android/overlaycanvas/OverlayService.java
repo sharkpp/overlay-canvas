@@ -51,6 +51,7 @@ public final class OverlayService extends Service {
     private final List<WidgetView> widgetViews = new ArrayList<WidgetView>();
     private String shownSignature = "";
     private String lastFgPkg = null;
+    private String lastFgClass = null;
     private long lastFgQuery = 0;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -149,7 +150,9 @@ public final class OverlayService extends Service {
 
         Point size = screenSize();
         boolean landscape = size.x > size.y;
-        String fg = foregroundPackage();
+        foregroundPackage();
+        String fg = lastFgPkg;
+        String fgClass = lastFgClass;
 
         List<Model.CanvasDef> matched = new ArrayList<Model.CanvasDef>();
         StringBuilder sig = new StringBuilder();
@@ -164,7 +167,7 @@ public final class OverlayService extends Service {
         } else {
             if (previewId != null) store.setPreviewCanvasId(null); // canvas deleted
             for (Model.CanvasDef c : config.canvases) {
-                if (c.matches(landscape, fg, getPackageName())) {
+                if (c.matches(landscape, fg, fgClass, getPackageName())) {
                     matched.add(c);
                     sig.append('|').append(c.id);
                 }
@@ -255,8 +258,11 @@ public final class OverlayService extends Service {
     }
 
     /**
-     * Foreground package from usage events. Returns null without usage
-     * access (then only all-app canvases match).
+     * Foreground package + activity class from usage events, kept in
+     * lastFgPkg / lastFgClass. Without usage access both stay as they
+     * were (null at first, then only all-app canvases match). The class
+     * name is what distinguishes a WebAPK inside Chrome from Chrome
+     * itself (see Model.matches).
      */
     private String foregroundPackage() {
         if (!Perms.hasUsageAccess(this)) return null;
@@ -273,6 +279,7 @@ public final class OverlayService extends Service {
                 if (e.getEventType() == UsageEvents.Event.MOVE_TO_FOREGROUND
                         || e.getEventType() == UsageEvents.Event.ACTIVITY_RESUMED) {
                     lastFgPkg = e.getPackageName();
+                    lastFgClass = e.getClassName();
                 }
             }
         } catch (Exception ignored) {

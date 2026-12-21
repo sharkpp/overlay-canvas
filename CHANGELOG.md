@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.3 - 2026-12-21
+
+- WebAPK（org.chromium.webapk.*）を表示アプリに指定したキャンバスが
+  表示されるようにした。WebAPKはChromeの中で動くため前面パッケージは
+  com.android.chrome と報告されるが、使用状況イベントのクラス名が
+  WebApkActivity / WebappActivity のときだけWebAPK前面と判定するので、
+  通常のChromeでは表示されない（Scoot Back! v0.7.4で実機確認済みの方法）。
+  制限: どのWebAPKかまでは区別できない（クラス名が共通）ため、
+  WebAPK指定のキャンバスは別のWebAPKが前面でも表示される。
+  Chrome自体を指定したキャンバスはWebAPK前面でも表示される
+  （前面パッケージがChromeと報告されるため）。
+- デバッグページに前面クラスとWebAPK前面判定を表示。
+
 ## 0.3.2 - 2026-12-17
 
 - 数値入力欄の共通ルールに統一。対象はウィジェット編集の位置・大きさ
