@@ -87,7 +87,7 @@ public abstract class BaseActivity extends Activity {
     /**
      * Re-read the saved appearance when returning to a screen that
      * stayed in the back stack while it changed elsewhere (manual
-     * switch in 共通設定, or a system switch while paused). Returns
+     * switch in 設定, or a system switch while paused). Returns
      * true when the resolved light/dark value changed and the theme
      * was re-applied; the caller then rebuilds its views (or is about
      * to rebuild them anyway in onResume).

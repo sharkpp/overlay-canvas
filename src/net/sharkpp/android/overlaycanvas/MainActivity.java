@@ -36,11 +36,11 @@ import java.util.List;
 
 /**
  * Hamburger-drawer navigation per the shared Android screen structure:
- * キャンバス一覧 (dashboard) / 共通設定 / バージョン情報 (menu items have
+ * キャンバス一覧 (dashboard) / 設定 / バージョン情報 (menu items have
  * no icons), plus デバッグ directly below バージョン情報 once developer
  * mode is enabled by double-tapping the icon on the version page.
  * 初期設定 is not a menu item: it is a separate activity reached from
- * the bottom of 共通設定. ライセンス表示 opens from バージョン情報.
+ * the bottom of 設定. ライセンス表示 opens from バージョン情報.
  * Pages deeper than the top level (per-canvas settings, ライセンス表示,
  * and the placement / widget-edit / app-picker activities) show ← in
  * the header instead of ☰, consistent with the system back key.
@@ -139,7 +139,7 @@ public final class MainActivity extends BaseActivity {
     private String titleForScreen() {
         switch (screen) {
             case SCREEN_CANVAS: return "キャンバスの設定";
-            case SCREEN_COMMON: return "共通設定";
+            case SCREEN_COMMON: return "設定";
             case SCREEN_VERSION: return "バージョン情報";
             case SCREEN_LICENSE: return "ライセンス表示";
             case SCREEN_DEBUG: return "デバッグ";
@@ -166,12 +166,12 @@ public final class MainActivity extends BaseActivity {
 
     private void refreshDrawer() {
         if (drawer == null) return;
-        // No item icons; 初期設定 (from the bottom of 共通設定) and
+        // No item icons; 初期設定 (from the bottom of 設定) and
         // ライセンス表示 (from バージョン情報) are not menu items.
         // デバッグ sits directly below バージョン情報.
         List<DrawerMenu.Item> items = new ArrayList<DrawerMenu.Item>();
         items.add(new DrawerMenu.Item("list", "キャンバス一覧"));
-        items.add(new DrawerMenu.Item("common", "共通設定"));
+        items.add(new DrawerMenu.Item("common", "設定"));
         items.add(new DrawerMenu.Item("version", "バージョン情報"));
         DrawerMenu.Item debug = new DrawerMenu.Item("debug", "デバッグ");
         debug.visible = store.developerMode();
@@ -827,11 +827,11 @@ public final class MainActivity extends BaseActivity {
         }), Ui.matchWrap());
         body.addView(backup);
 
-        // 許可の状態は初期設定にだけ置く（共通設定には重ねて出さない）。
+        // 許可の状態は初期設定にだけ置く（設定には重ねて出さない）。
         // 入口は下の初期設定カード。
         // 初期設定 is not a menu item; its entrance is at the very
         // bottom of this page. MainActivity stays in the stack (on
-        // this 共通設定 screen), so ← / the system back key from
+        // this 設定 screen), so ← / the system back key from
         // 初期設定 returns here as-is.
         LinearLayout setupCard = Ui.card(this, theme);
         setupCard.addView(Ui.valueRow(this, theme, "初期設定", "権限の確認",
