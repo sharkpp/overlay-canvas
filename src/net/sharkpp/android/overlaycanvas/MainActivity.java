@@ -13,7 +13,6 @@ import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -27,6 +26,7 @@ import net.sharkpp.android.uikit.Appearance;
 import net.sharkpp.android.uikit.DrawerMenu;
 import net.sharkpp.android.uikit.PermissionCheck;
 import net.sharkpp.android.uikit.Ui;
+import net.sharkpp.android.uikit.VersionInfo;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -50,7 +50,7 @@ public final class MainActivity extends BaseActivity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.4.0";
+    private static final String VERSION = "0.4.1";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -65,7 +65,6 @@ public final class MainActivity extends BaseActivity {
     private View headerView;
     private ScrollView scrollView;
     private DrawerMenu drawer;
-    private long lastIconTap = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -878,107 +877,48 @@ public final class MainActivity extends BaseActivity {
     // ------------------------------------------------- version / license
 
     private void rebuildVersion() {
-        LinearLayout card = Ui.card(this, theme);
-        card.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView icon = new ImageView(this);
-        try {
-            icon.setImageDrawable(getPackageManager().getApplicationIcon(getPackageName()));
-        } catch (Exception ignored) {
-        }
-        LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
-                Ui.dp(this, 96), Ui.dp(this, 96));
-        iconLp.gravity = Gravity.CENTER_HORIZONTAL;
-        iconLp.topMargin = Ui.dp(this, 8);
-        icon.setLayoutParams(iconLp);
-        // Double-tapping the icon enables developer mode (shared rule);
-        // the debug page then appears in the hamburger menu.
-        icon.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                long now = System.currentTimeMillis();
-                if (now - lastIconTap < 400) {
-                    lastIconTap = 0;
-                    if (!store.developerMode()) {
-                        store.setDeveloperMode(true);
-                        refreshDrawer();
-                        Toast.makeText(MainActivity.this,
-                                "開発者モードを有効にしました（メニューに「デバッグ」が追加されます）",
-                                Toast.LENGTH_LONG).show();
-                    } else {
-                        Toast.makeText(MainActivity.this,
-                                "開発者モードは有効です", Toast.LENGTH_SHORT).show();
-                    }
-                } else {
-                    lastIconTap = now;
-                }
-            }
-        });
-        card.addView(icon);
-        TextView name = Ui.text(this, "かさねキャンバス", 20, theme.ink, true);
-        name.setGravity(Gravity.CENTER);
-        name.setPadding(0, Ui.dp(this, 10), 0, 0);
-        card.addView(name, Ui.matchWrap());
-        TextView sub = Ui.text(this, "Overlay Canvas", 13, theme.muted, false);
-        sub.setGravity(Gravity.CENTER);
-        card.addView(sub, Ui.matchWrap());
-        TextView version = Ui.text(this, "バージョン " + VERSION, 15, theme.ink, false);
-        version.setGravity(Gravity.CENTER);
-        version.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
-        card.addView(version, Ui.matchWrap());
-        body.addView(card);
-
-        LinearLayout links = Ui.card(this, theme);
-        links.addView(Ui.text(this, "リポジトリ", 13, theme.muted, true));
-        TextView repo = Ui.text(this, REPO_URL + "（公開予定）", 14, theme.accent, false);
-        repo.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
-        repo.setOnClickListener(new View.OnClickListener() {
+        VersionInfo.Options o = new VersionInfo.Options();
+        o.appName = "かさねキャンバス";
+        o.subName = "Overlay Canvas";
+        o.versionText = "バージョン " + VERSION;
+        o.repositoryValue = REPO_URL + "（公開予定）";
+        o.onRepositoryClick = new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)));
             }
-        });
-        links.addView(repo);
-        links.addView(Ui.divider(this, theme));
-        links.addView(Ui.valueRow(this, theme, "ライセンス表示", "", false,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        showScreen(SCREEN_LICENSE);
-                    }
-                }));
-        body.addView(links);
+        };
+        o.onLicenseClick = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                showScreen(SCREEN_LICENSE);
+            }
+        };
+        // Double-tapping the icon enables developer mode (shared rule);
+        // the debug page then appears in the hamburger menu. Disabling
+        // stays on the debug page, as before.
+        o.onIconDoubleTap = new Runnable() {
+            @Override public void run() {
+                if (!store.developerMode()) {
+                    store.setDeveloperMode(true);
+                    refreshDrawer();
+                    Toast.makeText(MainActivity.this,
+                            "開発者モードを有効にしました（メニューに「デバッグ」が追加されます）",
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    Toast.makeText(MainActivity.this,
+                            "開発者モードは有効です", Toast.LENGTH_SHORT).show();
+                }
+            }
+        };
+        body.addView(VersionInfo.build(this, theme, o));
     }
 
     private void rebuildLicense() {
-        LinearLayout card = Ui.card(this, theme);
-        card.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas)", 16, theme.ink, true));
-        TextView mit = Ui.text(this,
-                "MIT License\n\n"
-                        + "Copyright (c) 2026 sharkpp\n\n"
-                        + "Permission is hereby granted, free of charge, to any person obtaining a copy "
-                        + "of this software and associated documentation files (the \"Software\"), to deal "
-                        + "in the Software without restriction, including without limitation the rights "
-                        + "to use, copy, modify, merge, publish, distribute, sublicense, and/or sell "
-                        + "copies of the Software, and to permit persons to whom the Software is "
-                        + "furnished to do so, subject to the following conditions:\n\n"
-                        + "The above copyright notice and this permission notice shall be included in all "
-                        + "copies or substantial portions of the Software.\n\n"
-                        + "THE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR "
-                        + "IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, "
-                        + "FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE "
-                        + "AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER "
-                        + "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, "
-                        + "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE "
-                        + "SOFTWARE.",
-                12, theme.muted, false);
-        mit.setPadding(0, Ui.dp(this, 6), 0, 0);
-        card.addView(mit);
-        body.addView(card);
-
-        LinearLayout third = Ui.card(this, theme);
-        third.addView(Ui.text(this, "サードパーティ", 16, theme.ink, true));
-        third.addView(Ui.text(this,
+        VersionInfo.LicenseOptions o = new VersionInfo.LicenseOptions();
+        o.title = "かさねキャンバス (Overlay Canvas)";
+        o.extraSections.add(new VersionInfo.LicenseSection("サードパーティ",
                 "共通UIライブラリ ui-kit（MIT）を使用しています。"
-                        + "外部ライブラリは使用していません（Android SDK のみ）。",
-                13, theme.muted, false));
-        body.addView(third);
+                        + "外部ライブラリは使用していません（Android SDK のみ）。"));
+        body.addView(VersionInfo.licensePage(this, theme, o));
     }
 
     // ------------------------------------------------------------- debug

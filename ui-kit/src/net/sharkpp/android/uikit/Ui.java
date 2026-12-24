@@ -4,12 +4,19 @@ import android.app.Activity;
 import android.content.Context;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 
@@ -250,6 +257,121 @@ public final class Ui {
         tv.setLayoutParams(lp);
         if (l != null) tv.setOnClickListener(l);
         return tv;
+    }
+
+    /**
+     * A switch carrying its own label, for screens that read the state
+     * back at save time. When a description belongs under the label,
+     * use {@link #switchRow} instead.
+     */
+    public static Switch toggle(Context c, Theme t, String label,
+                                boolean checked) {
+        Switch sw = new Switch(c);
+        sw.setText(label);
+        sw.setChecked(checked);
+        sw.setTextSize(15);
+        sw.setTextColor(t.ink);
+        sw.setPadding(0, dp(c, 6), 0, dp(c, 6));
+        return sw;
+    }
+
+    /** A checkbox carrying its own label (see {@link #toggle}). */
+    public static CheckBox check(Context c, Theme t, String label,
+                                 boolean checked) {
+        CheckBox cb = new CheckBox(c);
+        cb.setText(label);
+        cb.setChecked(checked);
+        cb.setTextSize(15);
+        cb.setTextColor(t.ink);
+        return cb;
+    }
+
+    /** Drop-down with the framework item layouts (theme-following). */
+    public static Spinner spinner(Context c, String[] items, int selected) {
+        Spinner sp = new Spinner(c);
+        ArrayAdapter<String> adapter = new ArrayAdapter<String>(c,
+                android.R.layout.simple_spinner_item, items);
+        adapter.setDropDownViewResource(
+                android.R.layout.simple_spinner_dropdown_item);
+        sp.setAdapter(adapter);
+        if (selected >= 0 && selected < items.length) {
+            sp.setSelection(selected);
+        }
+        return sp;
+    }
+
+    /** Run {@code onChange} whenever a filter / sort spinner changes. */
+    public static void onSpinnerSelected(Spinner sp,
+                                         final Runnable onChange) {
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(
+                    AdapterView<?> parent, View view, int pos, long id) {
+                onChange.run();
+            }
+            @Override public void onNothingSelected(AdapterView<?> parent) {}
+        });
+    }
+
+    /**
+     * Give a plain EditText the boxed look of the numeric fields, so
+     * an empty field still reads as an input field in both
+     * appearances. Focus thickens the border in the accent colour.
+     */
+    public static EditText boxed(final Context c, final Theme t,
+                                 final EditText et) {
+        et.setBackground(fieldBackground(c, t, false));
+        et.setPadding(dp(c, 10), dp(c, 8), dp(c, 10), dp(c, 8));
+        et.setMinHeight(dp(c, 48));
+        et.setTextColor(t.ink);
+        et.setHintTextColor(t.faint);
+        et.setOnFocusChangeListener((v, hasFocus) ->
+                et.setBackground(fieldBackground(c, t, hasFocus)));
+        return et;
+    }
+
+    private static GradientDrawable fieldBackground(Context c, Theme t,
+                                                    boolean focused) {
+        GradientDrawable bg = rounded(t.card, 8, c);
+        bg.setStroke(dp(c, focused ? 2 : 1),
+                focused ? t.accent : t.faint);
+        return bg;
+    }
+
+    /** Single-line text input with the boxed look. */
+    public static EditText textField(Context c, Theme t, String value,
+                                     String hint) {
+        EditText et = new EditText(c);
+        et.setInputType(InputType.TYPE_CLASS_TEXT);
+        et.setText(value);
+        et.setHint(hint);
+        return boxed(c, t, et);
+    }
+
+    /** Search field that reports every edit (shared list filtering). */
+    public static EditText searchField(Context c, Theme t, String hint,
+                                       final Runnable onChange) {
+        EditText et = textField(c, t, "", hint);
+        et.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(
+                    CharSequence s, int st, int count, int after) {}
+            @Override public void onTextChanged(
+                    CharSequence s, int st, int before, int count) {}
+            @Override public void afterTextChanged(Editable s) {
+                onChange.run();
+            }
+        });
+        return et;
+    }
+
+    /** Numeric code field (passcode / multiplication answer). */
+    public static EditText codeField(Context c, Theme t, String hint,
+                                     boolean password) {
+        EditText et = new EditText(c);
+        et.setInputType(InputType.TYPE_CLASS_NUMBER
+                | (password ? InputType.TYPE_NUMBER_VARIATION_PASSWORD : 0));
+        et.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        et.setHint(hint);
+        return boxed(c, t, et);
     }
 
     /** Activity helper kept for older call sites. */

@@ -14,6 +14,11 @@ import java.util.List;
  * optional description, and an action button for items that still need
  * work. When everything is OK the list can collapse to a single summary
  * row, the pattern the setup screens use once setup is complete.
+ *
+ * <p>An item marked {@code optional} (e.g. the battery-optimisation
+ * exemption) shows a muted mark instead of the red "!" while it is
+ * missing, and does not hold back {@link #allOk(List)} or the
+ * collapse: missing-but-optional must not read as setup incomplete.
  */
 public final class PermissionCheck {
     private PermissionCheck() {}
@@ -26,6 +31,8 @@ public final class PermissionCheck {
         public String description;
         public State state = State.UNKNOWN;
         public String actionLabel = "設定する";
+        /** Missing is acceptable; shown muted, ignored by allOk. */
+        public boolean optional = false;
 
         public Item(String id, String label, String description, State state) {
             this.id = id;
@@ -48,7 +55,9 @@ public final class PermissionCheck {
     }
 
     public static boolean allOk(List<Item> items) {
-        for (Item it : items) if (it.state != State.OK) return false;
+        for (Item it : items) {
+            if (it.state != State.OK && !it.optional) return false;
+        }
         return !items.isEmpty();
     }
 
@@ -77,7 +86,10 @@ public final class PermissionCheck {
             int color;
             switch (it.state) {
                 case OK: mark = "✓"; color = t.ok; break;
-                case NG: mark = "!"; color = t.warn; break;
+                case NG:
+                    if (it.optional) { mark = "−"; color = t.faint; }
+                    else { mark = "!"; color = t.warn; }
+                    break;
                 default: mark = "?"; color = t.unknown; break;
             }
             TextView badge = Ui.text(c, mark, 15, 0xFFFFFFFF, true);
@@ -98,7 +110,9 @@ public final class PermissionCheck {
             sub = it.description;
         }
         String stateText = it.state == State.OK ? "完了"
-                : it.state == State.NG ? "未完了" : "未確認";
+                : it.state == State.NG
+                        ? (it.optional ? "任意（未許可でも可）" : "未完了")
+                        : "未確認";
         TextView d = Ui.text(c, sub == null ? stateText : sub + "（" + stateText + "）",
                 12, it.state == State.OK ? t.ok : t.muted, false);
         d.setPadding(0, Ui.dp(c, 2), Ui.dp(c, 8), 0);
