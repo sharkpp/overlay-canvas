@@ -1,6 +1,5 @@
 package net.sharkpp.android.overlaycanvas;
 
-import android.app.Activity;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -16,6 +15,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import net.sharkpp.android.uikit.Ui;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,7 +27,7 @@ import java.util.List;
  * For checking over another app, use the "他アプリ上でプレビュー" toggle,
  * which forces this canvas onto the overlay instead.
  */
-public final class PreviewActivity extends Activity {
+public final class PreviewActivity extends BaseActivity {
     public static final String EXTRA_CANVAS_ID = "canvasId";
 
     private Store store;
@@ -99,12 +100,23 @@ public final class PreviewActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        syncAppearanceOnResume();
         // Pick up edits made since the preview was opened.
         Model.Config config = store.load();
         Model.CanvasDef fresh = config.findCanvas(canvas.id);
         if (fresh != null) canvas = fresh;
         layoutWidgets();
         handler.post(tick);
+    }
+
+    @Override
+    protected void onAppearanceRebuild() {
+        // Background mode and canvas are kept in fields; only the
+        // control bar's framework styling follows the appearance.
+        // The preview backgrounds themselves (dark / light / checker)
+        // are user-cycled stand-ins for other apps' screens and do
+        // not follow the app theme.
+        layoutWidgets();
     }
 
     @Override
@@ -137,19 +149,27 @@ public final class PreviewActivity extends Activity {
 
     private LinearLayout controls() {
         LinearLayout bar = Ui.row(this);
+        // Fixed dark bar over the preview in both appearances, like
+        // the editor canvas: it floats over a stand-in screen.
         bar.setBackgroundColor(0xCC212121);
         bar.setPadding(Ui.dp(this, 10), Ui.dp(this, 6), Ui.dp(this, 10), Ui.dp(this, 22));
         TextView label = Ui.text(this, "プレビュー: " + canvas.name, 13, 0xFFFFFFFF, true);
         bar.addView(label, Ui.weight());
-        bar.addView(Ui.button(this, "背景切替", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                backgroundMode = (backgroundMode + 1) % 3;
-                applyBackground();
-            }
-        }));
-        bar.addView(Ui.button(this, "閉じる", new View.OnClickListener() {
-            @Override public void onClick(View v) { finish(); }
-        }));
+        android.widget.Button bgButton = Ui.button(this, "背景切替",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        backgroundMode = (backgroundMode + 1) % 3;
+                        applyBackground();
+                    }
+                });
+        bgButton.setTextColor(0xFFFFFFFF);
+        bar.addView(bgButton);
+        android.widget.Button closeButton = Ui.button(this, "閉じる",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) { finish(); }
+                });
+        closeButton.setTextColor(0xFFFFFFFF);
+        bar.addView(closeButton);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.WRAP_CONTENT);

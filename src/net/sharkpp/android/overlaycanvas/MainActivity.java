@@ -1,6 +1,5 @@
 package net.sharkpp.android.overlaycanvas;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -23,10 +22,18 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import net.sharkpp.android.uikit.AppHeader;
+import net.sharkpp.android.uikit.Appearance;
+import net.sharkpp.android.uikit.DrawerMenu;
+import net.sharkpp.android.uikit.PermissionCheck;
+import net.sharkpp.android.uikit.Ui;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Hamburger-drawer navigation per the shared Android screen structure:
@@ -35,7 +42,7 @@ import java.nio.charset.Charset;
  * double-tapping the icon on the version page. Per-canvas settings are a
  * sub-screen of the list; placement and widget editing are activities.
  */
-public final class MainActivity extends Activity {
+public final class MainActivity extends BaseActivity {
     private static final int SCREEN_LIST = 0;
     private static final int SCREEN_CANVAS = 1;
     private static final int SCREEN_COMMON = 2;
@@ -43,7 +50,7 @@ public final class MainActivity extends Activity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.3.3";
+    private static final String VERSION = "0.4.0";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -54,10 +61,10 @@ public final class MainActivity extends Activity {
     private int screen = SCREEN_LIST;
     private String canvasId = null;
     private LinearLayout body;
-    private TextView titleView;
-    private TextView navButton;
-    private FrameLayout drawerRoot;
-    private LinearLayout drawerPanel;
+    private LinearLayout mainColumn;
+    private View headerView;
+    private ScrollView scrollView;
+    private DrawerMenu drawer;
     private long lastIconTap = 0;
 
     @Override
@@ -71,48 +78,131 @@ public final class MainActivity extends Activity {
             return;
         }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.PAGE);
-        LinearLayout bar = Ui.appBar(this, "かさねキャンバス",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        if (screen == SCREEN_CANVAS || screen == SCREEN_LICENSE) {
-                            goBack();
-                        } else {
-                            setDrawerOpen(true);
-                        }
-                    }
-                });
-        navButton = (TextView) bar.getChildAt(0);
-        titleView = (TextView) bar.getChildAt(1);
-        root.addView(bar);
-        ScrollView scroll = new ScrollView(this);
-        body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 24));
-        scroll.addView(body);
-        root.addView(scroll, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        buildUi();
+    }
 
+    /**
+     * Whole shell (header + scroll body + drawer) with the current
+     * theme. Screen, canvas selection and scroll position are kept,
+     * so an appearance switch does not lose the user's place. The
+     * canvas name field saves on every keystroke, and a switch while
+     * it has focus is deferred by BaseActivity until editing ends.
+     */
+    private void buildUi() {
+        final int scrollY = scrollView == null ? 0 : scrollView.getScrollY();
         FrameLayout frame = new FrameLayout(this);
-        frame.addView(root, new FrameLayout.LayoutParams(
+        frame.setBackgroundColor(theme.page);
+        mainColumn = Ui.column(this);
+        headerView = buildHeader();
+        mainColumn.addView(headerView);
+        scrollView = new ScrollView(this);
+        body = Ui.column(this);
+        body.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 24));
+        scrollView.addView(body);
+        mainColumn.addView(scrollView, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        frame.addView(mainColumn, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT));
-        drawerRoot = buildDrawer();
-        frame.addView(drawerRoot, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
+        drawer = new DrawerMenu(this, theme, "かさねキャンバス", true);
+        drawer.setListener(new DrawerMenu.Listener() {
+            @Override public void onItemSelected(DrawerMenu.Item item) {
+                if ("setup".equals(item.id)) {
+                    Intent i = new Intent(MainActivity.this, SetupActivity.class);
+                    i.putExtra(SetupActivity.EXTRA_FROM_SETTINGS, true);
+                    startActivity(i);
+                } else if ("common".equals(item.id)) {
+                    showScreen(SCREEN_COMMON);
+                } else if ("version".equals(item.id)) {
+                    showScreen(SCREEN_VERSION);
+                } else if ("debug".equals(item.id)) {
+                    showScreen(SCREEN_DEBUG);
+                } else {
+                    showScreen(SCREEN_LIST);
+                }
+            }
+        });
+        refreshDrawer();
+        drawer.attachTo(frame);
         setContentView(frame);
+        rebuild();
+        if (scrollY > 0) {
+            scrollView.post(new Runnable() {
+                @Override public void run() { scrollView.scrollTo(0, scrollY); }
+            });
+        }
+    }
+
+    @Override
+    protected void onAppearanceRebuild() {
+        buildUi();
+    }
+
+    private String titleForScreen() {
+        switch (screen) {
+            case SCREEN_CANVAS: return "キャンバスの設定";
+            case SCREEN_COMMON: return "共通設定";
+            case SCREEN_VERSION: return "バージョン情報";
+            case SCREEN_LICENSE: return "ライセンス表示";
+            case SCREEN_DEBUG: return "デバッグ";
+            default: return "かさねキャンバス";
+        }
+    }
+
+    private View buildHeader() {
+        boolean subScreen = screen == SCREEN_CANVAS || screen == SCREEN_LICENSE;
+        AppHeader.Options ho = new AppHeader.Options();
+        ho.title = titleForScreen();
+        ho.showBack = subScreen;
+        ho.showMenu = !subScreen;
+        ho.onBack = new View.OnClickListener() {
+            @Override public void onClick(View v) { goBack(); }
+        };
+        ho.onMenu = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (drawer != null) drawer.open();
+            }
+        };
+        return AppHeader.build(this, theme, ho);
+    }
+
+    private void refreshDrawer() {
+        if (drawer == null) return;
+        List<DrawerMenu.Item> items = new ArrayList<DrawerMenu.Item>();
+        items.add(drawerItem("list", "キャンバス一覧", "▦"));
+        items.add(drawerItem("common", "共通設定", "⚙"));
+        items.add(drawerItem("setup", "初期設定", "✓"));
+        items.add(drawerItem("version", "バージョン情報", "ℹ"));
+        DrawerMenu.Item debug = drawerItem("debug", "デバッグ", "🐞");
+        debug.visible = store.developerMode();
+        items.add(debug);
+        drawer.setItems(items);
+        String selected;
+        switch (screen) {
+            case SCREEN_COMMON: selected = "common"; break;
+            case SCREEN_VERSION:
+            case SCREEN_LICENSE: selected = "version"; break;
+            case SCREEN_DEBUG: selected = "debug"; break;
+            default: selected = "list"; break;
+        }
+        drawer.setSelected(selected);
+    }
+
+    private DrawerMenu.Item drawerItem(String id, String label, String icon) {
+        DrawerMenu.Item item = new DrawerMenu.Item(id, label);
+        item.iconText = icon;
+        return item;
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         if (body == null) return; // redirected to setup
+        boolean appearanceChanged = syncAppearanceOnResume();
         config = store.load();
         maybeAutoStart();
-        rebuild();
+        if (appearanceChanged) buildUi();
+        else rebuild();
     }
 
     @Override
@@ -121,8 +211,8 @@ public final class MainActivity extends Activity {
     }
 
     private boolean goBack() {
-        if (drawerRoot != null && drawerRoot.getVisibility() == View.VISIBLE) {
-            setDrawerOpen(false);
+        if (drawer != null && drawer.isOpen()) {
+            drawer.close();
             return true;
         }
         if (screen == SCREEN_LICENSE) {
@@ -139,95 +229,9 @@ public final class MainActivity extends Activity {
         return false;
     }
 
-    // ------------------------------------------------------------- drawer
-
-    private FrameLayout buildDrawer() {
-        FrameLayout drawer = new FrameLayout(this);
-        drawer.setVisibility(View.GONE);
-        View scrim = new View(this);
-        scrim.setBackgroundColor(0x66000000);
-        scrim.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { setDrawerOpen(false); }
-        });
-        drawer.addView(scrim, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT));
-        drawerPanel = new LinearLayout(this);
-        drawerPanel.setOrientation(LinearLayout.VERTICAL);
-        drawerPanel.setBackgroundColor(Ui.CARD);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                Ui.dp(this, 280), FrameLayout.LayoutParams.MATCH_PARENT);
-        lp.gravity = Gravity.START;
-        drawer.addView(drawerPanel, lp);
-        return drawer;
-    }
-
-    private void setDrawerOpen(boolean open) {
-        if (open) rebuildDrawerItems();
-        drawerRoot.setVisibility(open ? View.VISIBLE : View.GONE);
-    }
-
-    private void rebuildDrawerItems() {
-        drawerPanel.removeAllViews();
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.VERTICAL);
-        header.setBackgroundColor(Ui.ACCENT);
-        header.setPadding(Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 16));
-        ImageView icon = new ImageView(this);
-        try {
-            icon.setImageDrawable(getPackageManager().getApplicationIcon(getPackageName()));
-        } catch (Exception ignored) {
-        }
-        header.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
-        TextView name = Ui.text(this, "かさねキャンバス", 17, 0xFFFFFFFF, true);
-        name.setPadding(0, Ui.dp(this, 8), 0, 0);
-        header.addView(name);
-        header.addView(Ui.text(this, "v" + VERSION, 12, 0xFFBBDEFB, false));
-        drawerPanel.addView(header);
-
-        drawerPanel.addView(drawerItem("キャンバス一覧", screen == SCREEN_LIST,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { showScreen(SCREEN_LIST); }
-                }));
-        drawerPanel.addView(drawerItem("共通設定", screen == SCREEN_COMMON,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { showScreen(SCREEN_COMMON); }
-                }));
-        drawerPanel.addView(drawerItem("初期設定", false,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        setDrawerOpen(false);
-                        Intent i = new Intent(MainActivity.this, SetupActivity.class);
-                        i.putExtra(SetupActivity.EXTRA_FROM_SETTINGS, true);
-                        startActivity(i);
-                    }
-                }));
-        drawerPanel.addView(drawerItem("バージョン情報", screen == SCREEN_VERSION,
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { showScreen(SCREEN_VERSION); }
-                }));
-        if (store.developerMode()) {
-            drawerPanel.addView(drawerItem("デバッグ", screen == SCREEN_DEBUG,
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { showScreen(SCREEN_DEBUG); }
-                    }));
-        }
-    }
-
-    private TextView drawerItem(String label, boolean selected,
-                                View.OnClickListener listener) {
-        TextView item = Ui.text(this, label, 16,
-                selected ? Ui.ACCENT : Ui.INK, selected);
-        item.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 14));
-        if (selected) item.setBackgroundColor(0xFFE3F2FD);
-        item.setOnClickListener(listener);
-        return item;
-    }
-
     private void showScreen(int target) {
         screen = target;
         if (target == SCREEN_LIST) canvasId = null;
-        setDrawerOpen(false);
         rebuild();
     }
 
@@ -243,35 +247,34 @@ public final class MainActivity extends Activity {
     }
 
     private void rebuild() {
+        if (headerView != null && mainColumn != null) {
+            View newHeader = buildHeader();
+            int index = mainColumn.indexOfChild(headerView);
+            mainColumn.removeView(headerView);
+            mainColumn.addView(newHeader, index);
+            headerView = newHeader;
+        }
+        refreshDrawer();
         body.removeAllViews();
         if (screen == SCREEN_CANVAS) {
             Model.CanvasDef c = config.findCanvas(canvasId);
             if (c == null) {
                 screen = SCREEN_LIST;
-                rebuildList();
+                rebuild();
                 return;
             }
-            titleView.setText("キャンバスの設定");
             rebuildCanvas(c);
         } else if (screen == SCREEN_COMMON) {
-            titleView.setText("共通設定");
             rebuildCommon();
         } else if (screen == SCREEN_VERSION) {
-            titleView.setText("バージョン情報");
             rebuildVersion();
         } else if (screen == SCREEN_LICENSE) {
-            titleView.setText("ライセンス表示");
             rebuildLicense();
         } else if (screen == SCREEN_DEBUG) {
-            titleView.setText("デバッグ");
             rebuildDebug();
         } else {
-            titleView.setText("かさねキャンバス");
             rebuildList();
         }
-        boolean subScreen = screen == SCREEN_CANVAS || screen == SCREEN_LICENSE;
-        navButton.setText(subScreen ? "‹" : "☰");
-        navButton.setTextSize(subScreen ? 30 : 22);
     }
 
     // ------------------------------------------------------------ list
@@ -279,26 +282,26 @@ public final class MainActivity extends Activity {
     private void rebuildList() {
         body.addView(statusCard());
 
-        body.addView(Ui.text(this, "キャンバス", 17, Ui.INK, true));
+        body.addView(Ui.text(this, "キャンバス", 17, theme.ink, true));
         TextView hint = Ui.text(this,
                 "カードをタップするとキャンバスの編集画面が開きます。"
                         + "条件（向き・アプリ）に合うキャンバスがすべて重なって表示されます。"
                         + "並び順が重なり順です（下のものが手前）。",
-                12, Ui.MUTED, false);
+                12, theme.muted, false);
         hint.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
         body.addView(hint);
 
         if (config.canvases.isEmpty()) {
-            LinearLayout empty = Ui.card(this);
+            LinearLayout empty = Ui.card(this, theme);
             empty.addView(Ui.text(this, "キャンバスがありません。下のボタンから追加してください。",
-                    14, Ui.MUTED, false));
+                    14, theme.muted, false));
             body.addView(empty);
         }
         for (int i = 0; i < config.canvases.size(); i++) {
             body.addView(canvasCard(config.canvases.get(i), i));
         }
 
-        Button add = Ui.button(this, "＋ キャンバスを追加", new View.OnClickListener() {
+        Button add = Ui.button(this, theme, "＋ キャンバスを追加", new View.OnClickListener() {
             @Override public void onClick(View v) { addCanvas(); }
         });
         body.addView(add, Ui.matchWrap());
@@ -306,11 +309,11 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout statusCard() {
-        LinearLayout card = Ui.card(this);
+        LinearLayout card = Ui.card(this, theme);
         LinearLayout row = Ui.row(this);
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, "オーバーレイ表示", 16, Ui.INK, true));
+        texts.addView(Ui.text(this, "オーバーレイ表示", 16, theme.ink, true));
         String status;
         if (!Perms.canOverlay(this)) {
             status = "「他のアプリの上に表示」が未許可のため表示できません";
@@ -320,7 +323,7 @@ public final class MainActivity extends Activity {
             status = "オフ";
         }
         texts.addView(Ui.text(this, status, 13,
-                Perms.canOverlay(this) ? Ui.MUTED : Ui.WARN, false));
+                Perms.canOverlay(this) ? theme.muted : theme.warn, false));
         row.addView(texts, Ui.weight());
         Switch sw = new Switch(this);
         sw.setChecked(config.overlayEnabled && Perms.canOverlay(this));
@@ -349,8 +352,8 @@ public final class MainActivity extends Activity {
             previewRow.addView(Ui.text(this,
                     "プレビュー表示中: " + preview.name
                             + "（向き・アプリを問わずこのキャンバスだけ表示）",
-                    13, Ui.WARN, true), Ui.weight());
-            previewRow.addView(Ui.button(this, "プレビュー終了",
+                    13, theme.warn, true), Ui.weight());
+            previewRow.addView(Ui.button(this, theme, "プレビュー終了",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             store.setPreviewCanvasId(null);
@@ -364,7 +367,7 @@ public final class MainActivity extends Activity {
     }
 
     private LinearLayout canvasCard(final Model.CanvasDef c, final int index) {
-        LinearLayout card = Ui.card(this);
+        LinearLayout card = Ui.card(this, theme);
         LinearLayout row = Ui.row(this);
         row.setGravity(Gravity.TOP);
 
@@ -378,15 +381,15 @@ public final class MainActivity extends Activity {
 
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, c.name, 16, Ui.INK, true));
-        texts.addView(Ui.text(this, "向き: " + c.orientationLabel(), 13, Ui.MUTED, false));
-        texts.addView(Ui.text(this, "使われる場面: " + usageLabel(c), 13, Ui.MUTED, false));
+        texts.addView(Ui.text(this, c.name, 16, theme.ink, true));
+        texts.addView(Ui.text(this, "向き: " + c.orientationLabel(), 13, theme.muted, false));
+        texts.addView(Ui.text(this, "使われる場面: " + usageLabel(c), 13, theme.muted, false));
         texts.addView(Ui.text(this, "ウィジェット: " + c.widgets.size() + "個",
-                13, Ui.MUTED, false));
+                13, theme.muted, false));
         if (!c.apps.isEmpty() && !Perms.hasUsageAccess(this)) {
             texts.addView(Ui.text(this,
                     "⚠ 使用状況へのアクセスが未許可のため、このキャンバスは表示されません",
-                    12, Ui.WARN, false));
+                    12, theme.warn, false));
         }
         row.addView(texts, Ui.weight());
 
@@ -404,30 +407,30 @@ public final class MainActivity extends Activity {
 
         LinearLayout buttons = Ui.row(this);
         buttons.setPadding(0, Ui.dp(this, 8), 0, 0);
-        buttons.addView(Ui.button(this, "キャンバスを編集", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "キャンバスを編集", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 canvasId = c.id;
                 screen = SCREEN_CANVAS;
                 rebuild();
             }
         }), Ui.weight());
-        buttons.addView(Ui.button(this, "配置", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "配置", new View.OnClickListener() {
             @Override public void onClick(View v) { openPlacement(c); }
         }), Ui.weight());
-        buttons.addView(Ui.button(this, "↑", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "↑", new View.OnClickListener() {
             @Override public void onClick(View v) { moveCanvas(index, -1); }
         }));
-        buttons.addView(Ui.button(this, "↓", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "↓", new View.OnClickListener() {
             @Override public void onClick(View v) { moveCanvas(index, 1); }
         }));
-        buttons.addView(Ui.button(this, "複製", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "複製", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 config.canvases.add(index + 1, c.copy());
                 save();
                 rebuild();
             }
         }));
-        buttons.addView(Ui.button(this, "削除", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "削除", new View.OnClickListener() {
             @Override public void onClick(View v) { confirmDeleteCanvas(c); }
         }));
         card.addView(buttons);
@@ -512,8 +515,8 @@ public final class MainActivity extends Activity {
 
     /** Editing preview: full-screen, or forced onto other apps. */
     private LinearLayout previewCard(final Model.CanvasDef c) {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "プレビュー", 15, Ui.INK, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "プレビュー", 15, theme.ink, true));
         boolean landscape = Model.ORIENT_LANDSCAPE.equals(c.orientation);
         ThumbnailView thumb = new ThumbnailView(this, c, store);
         LinearLayout.LayoutParams thumbLp = landscape
@@ -523,29 +526,18 @@ public final class MainActivity extends Activity {
         thumbLp.topMargin = Ui.dp(this, 6);
         thumbLp.bottomMargin = Ui.dp(this, 6);
         card.addView(thumb, thumbLp);
-        card.addView(Ui.button(this, "全画面でプレビュー", new View.OnClickListener() {
+        card.addView(Ui.button(this, theme, "全画面でプレビュー", new View.OnClickListener() {
             @Override public void onClick(View v) { openPreview(c); }
         }), Ui.matchWrap());
-        LinearLayout row = Ui.row(this);
-        row.setPadding(0, Ui.dp(this, 6), 0, 0);
-        LinearLayout texts = new LinearLayout(this);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, "他のアプリの上でプレビュー", 14, Ui.INK, false));
-        texts.addView(Ui.text(this,
+        card.addView(Ui.switchRow(this, theme, "他のアプリの上でプレビュー",
                 "オンの間、このキャンバスだけが向き・アプリを問わず表示されます。"
                         + "ゲームなどに切り替えて確認できます。",
-                12, Ui.MUTED, false));
-        row.addView(texts, Ui.weight());
-        Switch sw = new Switch(this);
-        sw.setChecked(c.id.equals(store.previewCanvasId()));
-        sw.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
-            @Override
-            public void onCheckedChanged(CompoundButton b, boolean checked) {
-                setPreview(c, checked, b);
-            }
-        });
-        row.addView(sw);
-        card.addView(row);
+                c.id.equals(store.previewCanvasId()), false,
+                new Ui.BoolListener() {
+                    @Override public void onChange(boolean checked) {
+                        setPreview(c, checked);
+                    }
+                }));
         return card;
     }
 
@@ -555,10 +547,12 @@ public final class MainActivity extends Activity {
         startActivity(i);
     }
 
-    private void setPreview(Model.CanvasDef c, boolean checked, CompoundButton toggle) {
+    private void setPreview(Model.CanvasDef c, boolean checked) {
         if (checked && !Perms.canOverlay(this)) {
             startActivity(Perms.overlayIntent(this));
-            toggle.setChecked(false);
+            // Rebuild reverts the switch without clearing a preview
+            // another canvas may have running.
+            rebuild();
             return;
         }
         store.setPreviewCanvasId(checked ? c.id : null);
@@ -573,9 +567,11 @@ public final class MainActivity extends Activity {
 
     private void rebuildCanvas(final Model.CanvasDef c) {
         body.addView(previewCard(c));
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "名前", 13, Ui.MUTED, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "名前", 13, theme.muted, true));
         EditText name = new EditText(this);
+        name.setTextColor(theme.ink);
+        name.setHintTextColor(theme.faint);
         name.setText(c.name);
         name.setSingleLine(true);
         name.addTextChangedListener(new TextWatcher() {
@@ -588,13 +584,14 @@ public final class MainActivity extends Activity {
         });
         card.addView(name, Ui.matchWrap());
 
-        card.addView(Ui.text(this, "端末の向き", 13, Ui.MUTED, true));
+        card.addView(Ui.text(this, "端末の向き", 13, theme.muted, true));
         RadioGroup orient = new RadioGroup(this);
         orient.setOrientation(RadioGroup.HORIZONTAL);
         final String[] values = {Model.ORIENT_PORTRAIT, Model.ORIENT_LANDSCAPE, Model.ORIENT_BOTH};
         final String[] labels = {"縦向き", "横向き", "両方（自動回転）"};
         for (int i = 0; i < values.length; i++) {
             RadioButton rb = new RadioButton(this);
+            rb.setTextColor(theme.ink);
             rb.setText(labels[i]);
             rb.setId(i + 1);
             rb.setChecked(values[i].equals(c.orientation));
@@ -609,24 +606,24 @@ public final class MainActivity extends Activity {
         });
         card.addView(orient);
 
-        card.addView(Ui.text(this, "表示するアプリ", 13, Ui.MUTED, true));
+        card.addView(Ui.text(this, "表示するアプリ", 13, theme.muted, true));
         card.addView(Ui.text(this, c.apps.isEmpty()
                         ? "登録なし = 全てのアプリで表示"
                         : usageLabel(c),
-                14, Ui.INK, false));
+                14, theme.ink, false));
         if (!c.apps.isEmpty() && !Perms.hasUsageAccess(this)) {
             TextView warn = Ui.text(this,
                     "⚠ 前面アプリの判定には「使用状況へのアクセス」が必要です。",
-                    12, Ui.WARN, false);
+                    12, theme.warn, false);
             card.addView(warn);
-            card.addView(Ui.button(this, "使用状況へのアクセスを許可する",
+            card.addView(Ui.button(this, theme, "使用状況へのアクセスを許可する",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             startActivity(Perms.usageIntent());
                         }
                     }), Ui.matchWrap());
         }
-        card.addView(Ui.button(this, "アプリを選択…", new View.OnClickListener() {
+        card.addView(Ui.button(this, theme, "アプリを選択…", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent i = new Intent(MainActivity.this, AppPickerActivity.class);
                 i.putExtra(AppPickerActivity.EXTRA_CANVAS_ID, c.id);
@@ -635,62 +632,62 @@ public final class MainActivity extends Activity {
         }), Ui.matchWrap());
         body.addView(card);
 
-        Button placement = Ui.button(this, "配置を編集（ドラッグ・拡大・グリッド）",
+        Button placement = Ui.button(this, theme, "配置を編集（ドラッグ・拡大・グリッド）",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) { openPlacement(c); }
                 });
         body.addView(placement, Ui.matchWrap());
 
-        TextView head = Ui.text(this, "ウィジェット", 17, Ui.INK, true);
+        TextView head = Ui.text(this, "ウィジェット", 17, theme.ink, true);
         head.setPadding(0, Ui.dp(this, 16), 0, Ui.dp(this, 8));
         body.addView(head);
 
         if (c.widgets.isEmpty()) {
-            LinearLayout empty = Ui.card(this);
+            LinearLayout empty = Ui.card(this, theme);
             empty.addView(Ui.text(this, "ウィジェットがありません。追加してください。",
-                    14, Ui.MUTED, false));
+                    14, theme.muted, false));
             body.addView(empty);
         }
         for (int i = 0; i < c.widgets.size(); i++) {
             body.addView(widgetRow(c, c.widgets.get(i), i));
         }
-        body.addView(Ui.button(this, "＋ ウィジェットを追加", new View.OnClickListener() {
+        body.addView(Ui.button(this, theme, "＋ ウィジェットを追加", new View.OnClickListener() {
             @Override public void onClick(View v) { addWidget(c); }
         }), Ui.matchWrap());
     }
 
     private LinearLayout widgetRow(final Model.CanvasDef c,
                                    final Model.WidgetDef w, final int index) {
-        LinearLayout card = Ui.card(this);
+        LinearLayout card = Ui.card(this, theme);
         LinearLayout row = Ui.row(this);
         LinearLayout texts = new LinearLayout(this);
         texts.setOrientation(LinearLayout.VERTICAL);
-        texts.addView(Ui.text(this, w.typeLabel(), 15, Ui.INK, true));
-        texts.addView(Ui.text(this, widgetSummary(w), 12, Ui.MUTED, false));
+        texts.addView(Ui.text(this, w.typeLabel(), 15, theme.ink, true));
+        texts.addView(Ui.text(this, widgetSummary(w), 12, theme.muted, false));
         String unavailable = unavailableReason(w.type);
         if (unavailable != null) {
-            texts.addView(Ui.text(this, "⚠ " + unavailable, 12, Ui.WARN, false));
+            texts.addView(Ui.text(this, "⚠ " + unavailable, 12, theme.warn, false));
         }
         row.addView(texts, Ui.weight());
-        row.addView(Ui.button(this, "編集", new View.OnClickListener() {
+        row.addView(Ui.button(this, theme, "編集", new View.OnClickListener() {
             @Override public void onClick(View v) { openWidgetEdit(c, w); }
         }));
         card.addView(row);
         LinearLayout buttons = Ui.row(this);
-        buttons.addView(Ui.button(this, "↑", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "↑", new View.OnClickListener() {
             @Override public void onClick(View v) { moveWidget(c, index, -1); }
         }), Ui.weight());
-        buttons.addView(Ui.button(this, "↓", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "↓", new View.OnClickListener() {
             @Override public void onClick(View v) { moveWidget(c, index, 1); }
         }), Ui.weight());
-        buttons.addView(Ui.button(this, "複製", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "複製", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 c.widgets.add(index + 1, w.copy());
                 save();
                 rebuild();
             }
         }), Ui.weight());
-        buttons.addView(Ui.button(this, "削除", new View.OnClickListener() {
+        buttons.addView(Ui.button(this, theme, "削除", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 c.widgets.remove(w);
                 save();
@@ -802,12 +799,22 @@ public final class MainActivity extends Activity {
     // ------------------------------------------------------------ common
 
     private void rebuildCommon() {
-        LinearLayout backup = Ui.card(this);
-        backup.addView(Ui.text(this, "設定のバックアップ", 16, Ui.INK, true));
+        LinearLayout appearance = Ui.card(this, theme);
+        appearance.addView(Ui.text(this, "外観（ライト／ダーク）", 16, theme.ink, true));
+        appearance.addView(Appearance.buildSelector(this, theme, appearanceMode,
+                new Appearance.Listener() {
+                    @Override public void onModeSelected(Appearance.Mode mode) {
+                        setAppearanceMode(mode);
+                    }
+                }));
+        body.addView(appearance);
+
+        LinearLayout backup = Ui.card(this, theme);
+        backup.addView(Ui.text(this, "設定のバックアップ", 16, theme.ink, true));
         backup.addView(Ui.text(this,
                 "キャンバスとウィジェットの設定（画像を含む）をJSONファイルに保存／復元します。",
-                13, Ui.MUTED, false));
-        backup.addView(Ui.button(this, "エクスポート", new View.OnClickListener() {
+                13, theme.muted, false));
+        backup.addView(Ui.button(this, theme, "エクスポート", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -816,7 +823,7 @@ public final class MainActivity extends Activity {
                 startActivityForResult(i, REQ_EXPORT);
             }
         }), Ui.matchWrap());
-        backup.addView(Ui.button(this, "インポート", new View.OnClickListener() {
+        backup.addView(Ui.button(this, theme, "インポート", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -826,43 +833,52 @@ public final class MainActivity extends Activity {
         }), Ui.matchWrap());
         body.addView(backup);
 
-        LinearLayout perms = Ui.card(this);
-        perms.addView(Ui.text(this, "許可の状態", 16, Ui.INK, true));
-        perms.addView(permRow("他のアプリの上に表示（必須）", Perms.canOverlay(this),
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        startActivity(Perms.overlayIntent(MainActivity.this));
-                    }
-                }));
-        perms.addView(permRow("使用状況へのアクセス（アプリ指定）", Perms.hasUsageAccess(this),
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        startActivity(Perms.usageIntent());
-                    }
-                }));
-        perms.addView(permRow("通知へのアクセス（通知アイコン）",
-                Perms.hasNotificationListener(this),
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        startActivity(Perms.notificationListenerIntent());
-                    }
-                }));
-        perms.addView(permRow("位置情報（Wi-Fi名）", Perms.hasLocation(this),
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        requestPermissions(new String[]{
-                                android.Manifest.permission.ACCESS_FINE_LOCATION}, 3);
+        LinearLayout perms = Ui.card(this, theme);
+        perms.addView(Ui.text(this, "許可の状態", 16, theme.ink, true));
+        List<PermissionCheck.Item> items = new ArrayList<PermissionCheck.Item>();
+        items.add(permItem("overlay", "他のアプリの上に表示",
+                "必須。オーバーレイ表示そのものに必要です",
+                Perms.canOverlay(this)));
+        items.add(permItem("usage", "使用状況へのアクセス",
+                "アプリ指定キャンバスの前面判定に必要です",
+                Perms.hasUsageAccess(this)));
+        items.add(permItem("notificationListener", "通知へのアクセス",
+                "通知アイコンウィジェットに必要です",
+                Perms.hasNotificationListener(this)));
+        items.add(permItem("location", "位置情報",
+                "Wi-Fi名（SSID）の表示に必要です",
+                Perms.hasLocation(this)));
+        PermissionCheck.Options po = new PermissionCheck.Options();
+        perms.addView(PermissionCheck.build(this, theme, items, po,
+                new PermissionCheck.Listener() {
+                    @Override public void onAction(PermissionCheck.Item item) {
+                        if ("overlay".equals(item.id)) {
+                            startActivity(Perms.overlayIntent(MainActivity.this));
+                        } else if ("usage".equals(item.id)) {
+                            startActivity(Perms.usageIntent());
+                        } else if ("notificationListener".equals(item.id)) {
+                            startActivity(Perms.notificationListenerIntent());
+                        } else if ("location".equals(item.id)) {
+                            requestPermissions(new String[]{
+                                    android.Manifest.permission.ACCESS_FINE_LOCATION}, 3);
+                        }
                     }
                 }));
         body.addView(perms);
-
     }
 
+    private PermissionCheck.Item permItem(String id, String label, String desc,
+                                          boolean granted) {
+        PermissionCheck.Item item = new PermissionCheck.Item(id, label, desc,
+                granted ? PermissionCheck.State.OK : PermissionCheck.State.NG);
+        item.actionLabel = "許可する";
+        return item;
+    }
 
     // ------------------------------------------------- version / license
 
     private void rebuildVersion() {
-        LinearLayout card = Ui.card(this);
+        LinearLayout card = Ui.card(this, theme);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
         ImageView icon = new ImageView(this);
         try {
@@ -883,6 +899,7 @@ public final class MainActivity extends Activity {
                     lastIconTap = 0;
                     if (!store.developerMode()) {
                         store.setDeveloperMode(true);
+                        refreshDrawer();
                         Toast.makeText(MainActivity.this,
                                 "開発者モードを有効にしました（メニューに「デバッグ」が追加されます）",
                                 Toast.LENGTH_LONG).show();
@@ -896,22 +913,22 @@ public final class MainActivity extends Activity {
             }
         });
         card.addView(icon);
-        TextView name = Ui.text(this, "かさねキャンバス", 20, Ui.INK, true);
+        TextView name = Ui.text(this, "かさねキャンバス", 20, theme.ink, true);
         name.setGravity(Gravity.CENTER);
         name.setPadding(0, Ui.dp(this, 10), 0, 0);
         card.addView(name, Ui.matchWrap());
-        TextView sub = Ui.text(this, "Overlay Canvas", 13, Ui.MUTED, false);
+        TextView sub = Ui.text(this, "Overlay Canvas", 13, theme.muted, false);
         sub.setGravity(Gravity.CENTER);
         card.addView(sub, Ui.matchWrap());
-        TextView version = Ui.text(this, "バージョン " + VERSION, 15, Ui.INK, false);
+        TextView version = Ui.text(this, "バージョン " + VERSION, 15, theme.ink, false);
         version.setGravity(Gravity.CENTER);
         version.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         card.addView(version, Ui.matchWrap());
         body.addView(card);
 
-        LinearLayout links = Ui.card(this);
-        links.addView(Ui.text(this, "リポジトリ", 13, Ui.MUTED, true));
-        TextView repo = Ui.text(this, REPO_URL + "（公開予定）", 14, Ui.ACCENT, false);
+        LinearLayout links = Ui.card(this, theme);
+        links.addView(Ui.text(this, "リポジトリ", 13, theme.muted, true));
+        TextView repo = Ui.text(this, REPO_URL + "（公開予定）", 14, theme.accent, false);
         repo.setPadding(0, Ui.dp(this, 2), 0, Ui.dp(this, 10));
         repo.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
@@ -919,15 +936,19 @@ public final class MainActivity extends Activity {
             }
         });
         links.addView(repo);
-        links.addView(Ui.button(this, "ライセンス表示", new View.OnClickListener() {
-            @Override public void onClick(View v) { showScreen(SCREEN_LICENSE); }
-        }), Ui.matchWrap());
+        links.addView(Ui.divider(this, theme));
+        links.addView(Ui.valueRow(this, theme, "ライセンス表示", "", false,
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        showScreen(SCREEN_LICENSE);
+                    }
+                }));
         body.addView(links);
     }
 
     private void rebuildLicense() {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas)", 16, Ui.INK, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "かさねキャンバス (Overlay Canvas)", 16, theme.ink, true));
         TextView mit = Ui.text(this,
                 "MIT License\n\n"
                         + "Copyright (c) 2026 sharkpp\n\n"
@@ -946,16 +967,17 @@ public final class MainActivity extends Activity {
                         + "LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, "
                         + "OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE "
                         + "SOFTWARE.",
-                12, Ui.MUTED, false);
+                12, theme.muted, false);
         mit.setPadding(0, Ui.dp(this, 6), 0, 0);
         card.addView(mit);
         body.addView(card);
 
-        LinearLayout third = Ui.card(this);
-        third.addView(Ui.text(this, "サードパーティ", 16, Ui.INK, true));
+        LinearLayout third = Ui.card(this, theme);
+        third.addView(Ui.text(this, "サードパーティ", 16, theme.ink, true));
         third.addView(Ui.text(this,
-                "外部ライブラリは使用していません（Android SDK のみ）。",
-                13, Ui.MUTED, false));
+                "共通UIライブラリ ui-kit（MIT）を使用しています。"
+                        + "外部ライブラリは使用していません（Android SDK のみ）。",
+                13, theme.muted, false));
         body.addView(third);
     }
 
@@ -963,8 +985,8 @@ public final class MainActivity extends Activity {
 
     /** Diagnostics; only reachable in developer mode. */
     private void rebuildDebug() {
-        LinearLayout state = Ui.card(this);
-        state.addView(Ui.text(this, "状態", 16, Ui.INK, true));
+        LinearLayout state = Ui.card(this, theme);
+        state.addView(Ui.text(this, "状態", 16, theme.ink, true));
         int widgetCount = 0;
         for (Model.CanvasDef c : config.canvases) widgetCount += c.widgets.size();
         String previewId = store.previewCanvasId();
@@ -981,26 +1003,26 @@ public final class MainActivity extends Activity {
                         + "前面アプリ（推定）: " + debugForeground() + "\n"
                         + "物理画面: " + size.x + " × " + size.y + " px\n"
                         + "設定バージョン: " + store.version(),
-                13, Ui.MUTED, false));
-        state.addView(Ui.button(this, "表示を更新", new View.OnClickListener() {
+                13, theme.muted, false));
+        state.addView(Ui.button(this, theme, "表示を更新", new View.OnClickListener() {
             @Override public void onClick(View v) { rebuild(); }
         }), Ui.matchWrap());
         body.addView(state);
 
-        LinearLayout perms = Ui.card(this);
-        perms.addView(Ui.text(this, "許可", 16, Ui.INK, true));
+        LinearLayout perms = Ui.card(this, theme);
+        perms.addView(Ui.text(this, "許可", 16, theme.ink, true));
         perms.addView(Ui.text(this,
                 "他のアプリの上に表示: " + yesNo(Perms.canOverlay(this)) + "\n"
                         + "使用状況へのアクセス: " + yesNo(Perms.hasUsageAccess(this)) + "\n"
                         + "通知へのアクセス: " + yesNo(Perms.hasNotificationListener(this)) + "\n"
                         + "位置情報: " + yesNo(Perms.hasLocation(this)) + "\n"
                         + "通知の表示: " + yesNo(!Perms.needsPostNotifications(this)),
-                13, Ui.MUTED, false));
+                13, theme.muted, false));
         body.addView(perms);
 
-        LinearLayout actions = Ui.card(this);
-        actions.addView(Ui.text(this, "操作", 16, Ui.INK, true));
-        actions.addView(Ui.button(this, "オーバーレイを再起動", new View.OnClickListener() {
+        LinearLayout actions = Ui.card(this, theme);
+        actions.addView(Ui.text(this, "操作", 16, theme.ink, true));
+        actions.addView(Ui.button(this, theme, "オーバーレイを再起動", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 OverlayService.stop(MainActivity.this);
                 config.overlayEnabled = true;
@@ -1010,14 +1032,14 @@ public final class MainActivity extends Activity {
                 rebuild();
             }
         }), Ui.matchWrap());
-        actions.addView(Ui.button(this, "プレビューを終了", new View.OnClickListener() {
+        actions.addView(Ui.button(this, theme, "プレビューを終了", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 store.setPreviewCanvasId(null);
                 OverlayService.refresh(MainActivity.this);
                 rebuild();
             }
         }), Ui.matchWrap());
-        actions.addView(Ui.button(this, "開発者モードを無効化", new View.OnClickListener() {
+        actions.addView(Ui.button(this, theme, "開発者モードを無効化", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 store.setDeveloperMode(false);
                 Toast.makeText(MainActivity.this,
@@ -1063,18 +1085,6 @@ public final class MainActivity extends Activity {
         } catch (Exception ex) {
             return "取得失敗";
         }
-    }
-
-    private LinearLayout permRow(String label, boolean granted, View.OnClickListener action) {
-        LinearLayout row = Ui.row(this);
-        row.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
-        row.addView(Ui.text(this, label, 14, Ui.INK, false), Ui.weight());
-        if (granted) {
-            row.addView(Ui.text(this, "許可済み ✓", 13, Ui.OK, true));
-        } else {
-            row.addView(Ui.button(this, "許可する", action));
-        }
-        return row;
     }
 
     // -------------------------------------------------------- import/export

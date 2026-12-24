@@ -15,6 +15,12 @@ import java.util.List;
  * Placement editor: drag to move, corner handle to resize, pinch (or the
  * zoom buttons) to magnify for fine placement, optional grid snapping.
  * Geometry stays in the model's normalized 0..1000 coordinates.
+ *
+ * <p>The canvas surface keeps fixed dark colours in both light and
+ * dark appearance: it stands in for another app's screen, and widget
+ * colours (chosen by the user) must judge the same here, in the
+ * preview, and on the real overlay. Only the surrounding chrome
+ * (header / toolbar) follows the app theme.
  */
 public final class EditorView extends View {
     public interface Listener {

@@ -1,6 +1,7 @@
 #!/bin/bash
 # OverlayCanvas manual build: aapt2 -> javac -> d8 -> zipalign -> apksigner
-# Same pipeline as scoot-back-app/build.sh (no Gradle, no external libraries)
+# Same pipeline as scoot-back-app/build.sh (no Gradle, no external libraries;
+# the shared ui-kit sources are compiled in from ui-kit/src)
 set -euo pipefail
 
 export JAVA_HOME="$HOME/workspace/tools/jdk17"
@@ -26,7 +27,7 @@ echo "== aapt2 link =="
 echo "== javac =="
 javac -source 8 -target 8 -encoding UTF-8 \
     -cp "$ANDROID_JAR" -d "$BUILD/classes" \
-    $(find "$PROJ/src" -name '*.java')
+    $(find "$PROJ/src" "$PROJ/ui-kit/src" -name '*.java')
 
 echo "== d8 =="
 "$BT/d8" --release --lib "$ANDROID_JAR" \

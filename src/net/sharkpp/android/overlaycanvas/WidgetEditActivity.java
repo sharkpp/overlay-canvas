@@ -1,20 +1,16 @@
 package net.sharkpp.android.overlaycanvas;
 
-import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.FrameLayout;
@@ -27,11 +23,15 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import net.sharkpp.android.uikit.AppHeader;
+import net.sharkpp.android.uikit.NumericField;
+import net.sharkpp.android.uikit.Ui;
+
 import java.util.ArrayList;
 import java.util.List;
 
 /** Per-widget settings: appearance, type-specific options, exact geometry. */
-public final class WidgetEditActivity extends Activity {
+public final class WidgetEditActivity extends BaseActivity {
     public static final String EXTRA_CANVAS_ID = "canvasId";
     public static final String EXTRA_WIDGET_ID = "widgetId";
     private static final int REQ_IMAGE = 2001;
@@ -47,6 +47,12 @@ public final class WidgetEditActivity extends Activity {
     private Model.WidgetDef widget;
     private FrameLayout previewBox;
     private boolean initializing = true;
+    private ScrollView scrollView;
+    private final EditText[] geometryFields = new EditText[4];
+    private final List<EditText> hexFields = new ArrayList<EditText>();
+    // Unsaved field texts carried across an appearance rebuild.
+    private String[] pendingGeometryTexts;
+    private List<String> pendingHexTexts;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -65,19 +71,49 @@ public final class WidgetEditActivity extends Activity {
             return;
         }
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Ui.PAGE);
-        root.addView(Ui.appBar(this, widget.typeLabel() + "ウィジェット",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { finish(); }
-                }));
-        ScrollView scroll = new ScrollView(this);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
+        buildUi();
+    }
+
+    @Override
+    protected void onAppearanceRebuild() {
+        rebuildPreservingEdits();
+    }
+
+    /** Rebuild with the current theme, keeping unsaved field texts
+     *  (geometry / colour code) and scroll position. Everything else
+     *  is saved the moment it changes, so it rebuilds from the model. */
+    private void rebuildPreservingEdits() {
+        pendingGeometryTexts = new String[4];
+        for (int i = 0; i < 4; i++) {
+            pendingGeometryTexts[i] = geometryFields[i] == null
+                    ? null : geometryFields[i].getText().toString();
+        }
+        pendingHexTexts = new ArrayList<String>();
+        for (EditText hex : hexFields) {
+            pendingHexTexts.add(hex.getText().toString());
+        }
+        buildUi();
+    }
+
+    private void buildUi() {
+        initializing = true;
+        hexFields.clear();
+        final int scrollY = scrollView == null ? 0 : scrollView.getScrollY();
+        LinearLayout root = Ui.column(this);
+        root.setBackgroundColor(theme.page);
+        AppHeader.Options ho = new AppHeader.Options();
+        ho.title = widget.typeLabel() + "ウィジェット";
+        ho.showMenu = false;
+        ho.showBack = true;
+        ho.onBack = new View.OnClickListener() {
+            @Override public void onClick(View v) { finish(); }
+        };
+        root.addView(AppHeader.build(this, theme, ho));
+        scrollView = new ScrollView(this);
+        LinearLayout body = Ui.column(this);
         body.setPadding(Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 14), Ui.dp(this, 24));
-        scroll.addView(body);
-        root.addView(scroll, new LinearLayout.LayoutParams(
+        scrollView.addView(body);
+        root.addView(scrollView, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
 
@@ -85,8 +121,15 @@ public final class WidgetEditActivity extends Activity {
         body.addView(typeCard());
         body.addView(appearanceCard());
         body.addView(geometryCard());
+        pendingGeometryTexts = null;
+        pendingHexTexts = null;
         initializing = false;
         refreshPreview();
+        if (scrollY > 0) {
+            scrollView.post(new Runnable() {
+                @Override public void run() { scrollView.scrollTo(0, scrollY); }
+            });
+        }
     }
 
     private void save() {
@@ -99,15 +142,17 @@ public final class WidgetEditActivity extends Activity {
     // -------------------------------------------------------------- preview
 
     private LinearLayout previewCard() {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "プレビュー", 13, Ui.MUTED, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "プレビュー", 13, theme.muted, true));
         previewBox = new FrameLayout(this);
+        // Fixed dark stand-in screen in both appearances, so widget
+        // colours judge as they will on the real overlay.
         previewBox.setBackgroundColor(0xFF37474F);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, Ui.dp(this, 240));
         lp.topMargin = Ui.dp(this, 6);
         card.addView(previewBox, lp);
-        card.addView(Ui.button(this, "キャンバス全体を全画面プレビュー",
+        card.addView(Ui.button(this, theme, "キャンバス全体を全画面プレビュー",
                 new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         Intent i = new Intent(WidgetEditActivity.this,
@@ -143,17 +188,17 @@ public final class WidgetEditActivity extends Activity {
     // ------------------------------------------------------------ type card
 
     private LinearLayout typeCard() {
-        LinearLayout card = Ui.card(this);
+        LinearLayout card = Ui.card(this, theme);
         if (Model.TYPE_CLOCK.equals(widget.type)) {
-            card.addView(Ui.text(this, "表示フォーマット（最大3行）", 15, Ui.INK, true));
+            card.addView(Ui.text(this, "表示フォーマット（最大3行）", 15, theme.ink, true));
             card.addView(Ui.text(this,
                     "行ごとに書式を選べます。カスタムでは yyyy/MM/dd HH:mm のような書式を直接書けます。",
-                    12, Ui.MUTED, false));
+                    12, theme.muted, false));
             for (int slot = 0; slot < 3; slot++) {
                 card.addView(clockSlot(slot));
             }
         } else if (Model.TYPE_BATTERY.equals(widget.type)) {
-            card.addView(Ui.text(this, "バッテリー表示", 15, Ui.INK, true));
+            card.addView(Ui.text(this, "バッテリー表示", 15, theme.ink, true));
             card.addView(check("残り%を表示", widget.showPercent,
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -173,7 +218,7 @@ public final class WidgetEditActivity extends Activity {
                         }
                     }));
         } else if (Model.TYPE_NETWORK.equals(widget.type)) {
-            card.addView(Ui.text(this, "ネットワーク表示", 15, Ui.INK, true));
+            card.addView(Ui.text(this, "ネットワーク表示", 15, theme.ink, true));
             card.addView(check("種別（Wi-Fi / モバイル等）を表示", widget.showLabel,
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -189,8 +234,8 @@ public final class WidgetEditActivity extends Activity {
             if (!Perms.hasLocation(this)) {
                 card.addView(Ui.text(this,
                         "SSIDの取得には位置情報の許可が必要です（種別だけなら不要）。",
-                        12, Ui.WARN, false));
-                card.addView(Ui.button(this, "位置情報を許可する", new View.OnClickListener() {
+                        12, theme.warn, false));
+                card.addView(Ui.button(this, theme, "位置情報を許可する", new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         requestPermissions(new String[]{
                                 android.Manifest.permission.ACCESS_FINE_LOCATION}, 1);
@@ -198,12 +243,12 @@ public final class WidgetEditActivity extends Activity {
                 }), Ui.matchWrap());
             }
         } else if (Model.TYPE_NOTIFICATIONS.equals(widget.type)) {
-            card.addView(Ui.text(this, "通知アイコン表示", 15, Ui.INK, true));
+            card.addView(Ui.text(this, "通知アイコン表示", 15, theme.ink, true));
             if (!Perms.hasNotificationListener(this)) {
                 card.addView(Ui.text(this,
                         "⚠ 「通知へのアクセス」が未許可のため、このウィジェットは表示できません。",
-                        13, Ui.WARN, false));
-                card.addView(Ui.button(this, "通知へのアクセスを許可する",
+                        13, theme.warn, false));
+                card.addView(Ui.button(this, theme, "通知へのアクセスを許可する",
                         new View.OnClickListener() {
                             @Override public void onClick(View v) {
                                 startActivity(Perms.notificationListenerIntent());
@@ -229,12 +274,12 @@ public final class WidgetEditActivity extends Activity {
                         }
                     }));
         } else if (Model.TYPE_IMAGE.equals(widget.type)) {
-            card.addView(Ui.text(this, "画像", 15, Ui.INK, true));
+            card.addView(Ui.text(this, "画像", 15, theme.ink, true));
             card.addView(Ui.text(this,
                     widget.imageFile.isEmpty() ? "未設定" : "設定済み（配置画面で拡大できます。"
                             + "粗さは元画像の解像度次第です）",
-                    13, Ui.MUTED, false));
-            card.addView(Ui.button(this, "画像を選ぶ", new View.OnClickListener() {
+                    13, theme.muted, false));
+            card.addView(Ui.button(this, theme, "画像を選ぶ", new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                     i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -242,13 +287,14 @@ public final class WidgetEditActivity extends Activity {
                     startActivityForResult(i, REQ_IMAGE);
                 }
             }), Ui.matchWrap());
-            card.addView(Ui.text(this, "収め方", 13, Ui.MUTED, true));
+            card.addView(Ui.text(this, "収め方", 13, theme.muted, true));
             RadioGroup fits = new RadioGroup(this);
             fits.setOrientation(RadioGroup.HORIZONTAL);
             final String[] values = {Model.FIT_CONTAIN, Model.FIT_CROP, Model.FIT_STRETCH};
             final String[] labels = {"全体表示", "切り抜き", "引き伸ばし"};
             for (int i = 0; i < values.length; i++) {
                 RadioButton rb = new RadioButton(this);
+                rb.setTextColor(theme.ink);
                 rb.setText(labels[i]);
                 rb.setId(i + 1);
                 rb.setChecked(values[i].equals(widget.imageFit));
@@ -270,7 +316,7 @@ public final class WidgetEditActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, Ui.dp(this, 8), 0, 0);
-        box.addView(Ui.text(this, (slot + 1) + "行目", 13, Ui.MUTED, true));
+        box.addView(Ui.text(this, (slot + 1) + "行目", 13, theme.muted, true));
 
         String current = slot < widget.clockFormats.size()
                 ? widget.clockFormats.get(slot) : "";
@@ -283,6 +329,8 @@ public final class WidgetEditActivity extends Activity {
         labels.add("カスタム書式…");
 
         final EditText custom = new EditText(this);
+        custom.setTextColor(theme.ink);
+        custom.setHintTextColor(theme.faint);
         custom.setSingleLine(true);
         custom.setHint("例: yyyy年M月d日 HH:mm");
         custom.setText(selected == Model.CLOCK_PRESETS.length ? current : "");
@@ -331,8 +379,8 @@ public final class WidgetEditActivity extends Activity {
     // ------------------------------------------------------- appearance card
 
     private LinearLayout appearanceCard() {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "見た目", 15, Ui.INK, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "見た目", 15, theme.ink, true));
         card.addView(slider("透明度（全体）", widget.alpha, 5, 100, "%",
                 new SliderListener() {
                     @Override public void onChange(int v) { widget.alpha = v; save(); }
@@ -360,7 +408,7 @@ public final class WidgetEditActivity extends Activity {
             card.addView(Ui.text(this,
                     "文字はウィジェットの大きさに収まるよう自動で縮小されます"
                             + "（大きくしたいときはウィジェット自体を広げてください）。",
-                    12, Ui.MUTED, false));
+                    12, theme.muted, false));
             card.addView(sliderTenths("文字の縁取りの太さ", widget.outlineWidth, 0, 40,
                     new SliderListener() {
                         @Override public void onChange(int v) {
@@ -391,7 +439,7 @@ public final class WidgetEditActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, Ui.dp(this, 8), 0, 0);
         final TextView head = Ui.text(this, label + "  " + Model.hex(current),
-                13, Ui.MUTED, true);
+                13, theme.muted, true);
         box.addView(head);
 
         LinearLayout swatches = Ui.row(this);
@@ -400,7 +448,7 @@ public final class WidgetEditActivity extends Activity {
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(color);
             bg.setCornerRadius(Ui.dp(this, 6));
-            bg.setStroke(1, 0xFFB0BEC5);
+            bg.setStroke(1, theme.faint);
             b.setBackground(bg);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     0, Ui.dp(this, 36), 1f);
@@ -418,11 +466,17 @@ public final class WidgetEditActivity extends Activity {
 
         LinearLayout hexRow = Ui.row(this);
         final EditText hex = new EditText(this);
+        hex.setTextColor(theme.ink);
+        hex.setHintTextColor(theme.faint);
         hex.setSingleLine(true);
         hex.setHint("#RRGGBB");
         hex.setText(Model.hex(current));
+        if (pendingHexTexts != null && hexFields.size() < pendingHexTexts.size()) {
+            hex.setText(pendingHexTexts.get(hexFields.size()));
+        }
+        hexFields.add(hex);
         hexRow.addView(hex, Ui.weight());
-        hexRow.addView(Ui.button(this, "色を適用", new View.OnClickListener() {
+        hexRow.addView(Ui.button(this, theme, "色を適用", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 int parsed = Model.parseHex(hex.getText().toString(), Integer.MIN_VALUE);
                 if (parsed == Integer.MIN_VALUE) {
@@ -441,36 +495,35 @@ public final class WidgetEditActivity extends Activity {
     // --------------------------------------------------------- geometry card
 
     private LinearLayout geometryCard() {
-        LinearLayout card = Ui.card(this);
-        card.addView(Ui.text(this, "位置と大きさ（画面に対する%）", 15, Ui.INK, true));
+        LinearLayout card = Ui.card(this, theme);
+        card.addView(Ui.text(this, "位置と大きさ（画面に対する%）", 15, theme.ink, true));
         card.addView(Ui.text(this,
                 "配置画面でのドラッグでも変えられます。ここでは数値で細かく指定できます。",
-                12, Ui.MUTED, false));
-        final EditText x = percentField(widget.x, 0f, 100f);
-        final EditText y = percentField(widget.y, 0f, 100f);
-        final EditText w = percentField(widget.w, 0.1f, 100f);
-        final EditText h = percentField(widget.h, 0.1f, 100f);
+                12, theme.muted, false));
         LinearLayout row1 = Ui.row(this);
-        row1.addView(labeled("左端 X", x), Ui.weight());
-        row1.addView(labeled("上端 Y", y), Ui.weight());
+        row1.addView(percentField(0, "左端 X", widget.x, 0f, 100f), Ui.weight());
+        row1.addView(percentField(1, "上端 Y", widget.y, 0f, 100f), Ui.weight());
         card.addView(row1);
         LinearLayout row2 = Ui.row(this);
-        row2.addView(labeled("幅", w), Ui.weight());
-        row2.addView(labeled("高さ", h), Ui.weight());
+        row2.addView(percentField(2, "幅", widget.w, 0.1f, 100f), Ui.weight());
+        row2.addView(percentField(3, "高さ", widget.h, 0.1f, 100f), Ui.weight());
         card.addView(row2);
-        card.addView(Ui.button(this, "位置と大きさを反映", new View.OnClickListener() {
+        card.addView(Ui.button(this, theme, "位置と大きさを反映", new View.OnClickListener() {
             @Override public void onClick(View v) {
-                widget.x = parsePercent(x, widget.x);
-                widget.y = parsePercent(y, widget.y);
-                widget.w = parsePercent(w, widget.w);
-                widget.h = parsePercent(h, widget.h);
+                for (EditText field : geometryFields) {
+                    NumericField.restore(field);
+                }
+                widget.x = parsePercent(geometryFields[0], widget.x);
+                widget.y = parsePercent(geometryFields[1], widget.y);
+                widget.w = parsePercent(geometryFields[2], widget.w);
+                widget.h = parsePercent(geometryFields[3], widget.h);
                 save();
                 // Reflect clamping back into the fields (and their
                 // restore-on-invalid previous values).
-                setPercentField(x, widget.x);
-                setPercentField(y, widget.y);
-                setPercentField(w, widget.w);
-                setPercentField(h, widget.h);
+                setPercentField(geometryFields[0], widget.x);
+                setPercentField(geometryFields[1], widget.y);
+                setPercentField(geometryFields[2], widget.w);
+                setPercentField(geometryFields[3], widget.h);
                 Toast.makeText(WidgetEditActivity.this, "反映しました",
                         Toast.LENGTH_SHORT).show();
             }
@@ -478,62 +531,33 @@ public final class WidgetEditActivity extends Activity {
         return card;
     }
 
-    private LinearLayout labeled(String label, EditText field) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.addView(Ui.text(this, label, 12, Ui.MUTED, false));
-        // Unit shown in grey inside the field (shared numeric-field rule).
-        FrameLayout frame = new FrameLayout(this);
-        frame.addView(field, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT));
-        TextView unit = Ui.text(this, "%", 14, Ui.MUTED, false);
-        unit.setClickable(false);
-        unit.setFocusable(false);
-        FrameLayout.LayoutParams unitLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT);
-        unitLp.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        unitLp.rightMargin = Ui.dp(this, 8);
-        frame.addView(unit, unitLp);
-        box.addView(frame, Ui.matchWrap());
-        return box;
-    }
-
     /**
-     * Numeric percent field per the shared rule: right-aligned, clearable
-     * while focused, and on focus loss an empty/invalid value restores
-     * the previous one (kept in the tag).
+     * Numeric percent field via ui-kit NumericField (shared rule:
+     * right-aligned, clearable while focused, previous value restored
+     * on focus loss when empty/invalid/out of range, % in grey inside
+     * the field).
      */
-    private EditText percentField(int normalized, final float min, final float max) {
-        final EditText et = new EditText(this);
-        et.setSingleLine(true);
-        et.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        et.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        et.setPadding(Ui.dp(this, 8), et.getPaddingTop(),
-                Ui.dp(this, 30), et.getPaddingBottom());
-        setPercentField(et, normalized);
-        et.setOnFocusChangeListener(new View.OnFocusChangeListener() {
-            @Override
-            public void onFocusChange(View v, boolean hasFocus) {
-                if (hasFocus) return;
-                Float value = Model.parsePercent(et.getText().toString(), min, max);
-                if (value == null) {
-                    et.setText(String.valueOf(et.getTag()));
-                } else {
-                    String formatted = formatPercent(value);
-                    et.setText(formatted);
-                    et.setTag(formatted);
-                }
-            }
-        });
-        return et;
+    private LinearLayout percentField(int index, String label, int normalized,
+                                      float min, float max) {
+        NumericField.Options o = new NumericField.Options();
+        o.label = label;
+        o.value = formatPercent(normalized / 10f);
+        o.unit = "%";
+        o.decimal = true;
+        o.min = min;
+        o.max = max;
+        LinearLayout field = NumericField.build(this, theme, o);
+        EditText edit = NumericField.findEditText(field);
+        geometryFields[index] = edit;
+        if (pendingGeometryTexts != null && pendingGeometryTexts[index] != null) {
+            edit.setText(pendingGeometryTexts[index]);
+        }
+        return field;
     }
 
     private void setPercentField(EditText et, int normalized) {
-        String formatted = formatPercent(normalized / 10f);
-        et.setText(formatted);
-        et.setTag(formatted);
+        et.setText(formatPercent(normalized / 10f));
+        NumericField.restore(et);
     }
 
     private String formatPercent(float value) {
@@ -563,7 +587,7 @@ public final class WidgetEditActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, Ui.dp(this, 6), 0, 0);
-        final TextView head = Ui.text(this, label + ": " + value + unit, 13, Ui.MUTED, true);
+        final TextView head = Ui.text(this, label + ": " + value + unit, 13, theme.muted, true);
         box.addView(head);
         SeekBar bar = new SeekBar(this);
         bar.setMax(max - min);
@@ -590,7 +614,7 @@ public final class WidgetEditActivity extends Activity {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, Ui.dp(this, 6), 0, 0);
         final TextView head = Ui.text(this,
-                label + ": " + (value / 10f) + "dp", 13, Ui.MUTED, true);
+                label + ": " + (value / 10f) + "dp", 13, theme.muted, true);
         box.addView(head);
         SeekBar bar = new SeekBar(this);
         bar.setMax(max - min);
@@ -611,13 +635,14 @@ public final class WidgetEditActivity extends Activity {
         return box;
     }
 
-    private CheckBox check(String label, boolean checked,
-                           CompoundButton.OnCheckedChangeListener listener) {
-        CheckBox cb = new CheckBox(this);
-        cb.setText(label);
-        cb.setChecked(checked);
-        cb.setOnCheckedChangeListener(listener);
-        return cb;
+    private LinearLayout check(String label, boolean checked,
+                               final CompoundButton.OnCheckedChangeListener listener) {
+        return Ui.checkRow(this, theme, label, null, checked, true,
+                new Ui.BoolListener() {
+                    @Override public void onChange(boolean value) {
+                        listener.onCheckedChanged(null, value);
+                    }
+                });
     }
 
     @Override
@@ -642,6 +667,10 @@ public final class WidgetEditActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!initializing) refreshPreview();
+        if (syncAppearanceOnResume()) {
+            rebuildPreservingEdits();
+        } else if (!initializing) {
+            refreshPreview();
+        }
     }
 }

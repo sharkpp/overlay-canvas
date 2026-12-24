@@ -6,7 +6,8 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.view.View;
 
-/** Miniature of a canvas for the settings list. */
+/** Miniature of a canvas for the settings list. Fixed dark surface
+ *  in both appearances, like the placement editor canvas. */
 public final class ThumbnailView extends View {
     private final Model.CanvasDef def;
     private final EditorView painter;

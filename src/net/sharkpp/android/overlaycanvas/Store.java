@@ -70,6 +70,25 @@ public final class Store {
         e.apply();
     }
 
+    /**
+     * Light/dark appearance (自動/ライト/ダーク), via ui-kit Appearance.
+     * Device-local like developer mode: deliberately not part of the
+     * exported config JSON, so importing settings does not change it.
+     */
+    public static net.sharkpp.android.uikit.Appearance.Mode appearanceMode(
+            Context ctx) {
+        return net.sharkpp.android.uikit.Appearance.load(
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+                "appearance");
+    }
+
+    public static void setAppearanceMode(
+            Context ctx, net.sharkpp.android.uikit.Appearance.Mode mode) {
+        net.sharkpp.android.uikit.Appearance.save(
+                ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
+                "appearance", mode);
+    }
+
     /** Developer mode (double-tap the icon on the version page). */
     public boolean developerMode() {
         return prefs.getBoolean(KEY_DEV_MODE, false);
