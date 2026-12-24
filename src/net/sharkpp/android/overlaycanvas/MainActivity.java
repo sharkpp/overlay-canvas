@@ -24,7 +24,6 @@ import android.widget.Toast;
 import net.sharkpp.android.uikit.AppHeader;
 import net.sharkpp.android.uikit.Appearance;
 import net.sharkpp.android.uikit.DrawerMenu;
-import net.sharkpp.android.uikit.PermissionCheck;
 import net.sharkpp.android.uikit.Ui;
 import net.sharkpp.android.uikit.VersionInfo;
 
@@ -54,7 +53,7 @@ public final class MainActivity extends BaseActivity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.4.2";
+    private static final String VERSION = "0.4.3";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -828,39 +827,8 @@ public final class MainActivity extends BaseActivity {
         }), Ui.matchWrap());
         body.addView(backup);
 
-        LinearLayout perms = Ui.card(this, theme);
-        perms.addView(Ui.text(this, "許可の状態", 16, theme.ink, true));
-        List<PermissionCheck.Item> items = new ArrayList<PermissionCheck.Item>();
-        items.add(permItem("overlay", "他のアプリの上に表示",
-                "必須。オーバーレイ表示そのものに必要です",
-                Perms.canOverlay(this)));
-        items.add(permItem("usage", "使用状況へのアクセス",
-                "アプリ指定キャンバスの前面判定に必要です",
-                Perms.hasUsageAccess(this)));
-        items.add(permItem("notificationListener", "通知へのアクセス",
-                "通知アイコンウィジェットに必要です",
-                Perms.hasNotificationListener(this)));
-        items.add(permItem("location", "位置情報",
-                "Wi-Fi名（SSID）の表示に必要です",
-                Perms.hasLocation(this)));
-        PermissionCheck.Options po = new PermissionCheck.Options();
-        perms.addView(PermissionCheck.build(this, theme, items, po,
-                new PermissionCheck.Listener() {
-                    @Override public void onAction(PermissionCheck.Item item) {
-                        if ("overlay".equals(item.id)) {
-                            startActivity(Perms.overlayIntent(MainActivity.this));
-                        } else if ("usage".equals(item.id)) {
-                            startActivity(Perms.usageIntent());
-                        } else if ("notificationListener".equals(item.id)) {
-                            startActivity(Perms.notificationListenerIntent());
-                        } else if ("location".equals(item.id)) {
-                            requestPermissions(new String[]{
-                                    android.Manifest.permission.ACCESS_FINE_LOCATION}, 3);
-                        }
-                    }
-                }));
-        body.addView(perms);
-
+        // 許可の状態は初期設定にだけ置く（共通設定には重ねて出さない）。
+        // 入口は下の初期設定カード。
         // 初期設定 is not a menu item; its entrance is at the very
         // bottom of this page. MainActivity stays in the stack (on
         // this 共通設定 screen), so ← / the system back key from
@@ -875,14 +843,6 @@ public final class MainActivity extends BaseActivity {
                     }
                 }));
         body.addView(setupCard);
-    }
-
-    private PermissionCheck.Item permItem(String id, String label, String desc,
-                                          boolean granted) {
-        PermissionCheck.Item item = new PermissionCheck.Item(id, label, desc,
-                granted ? PermissionCheck.State.OK : PermissionCheck.State.NG);
-        item.actionLabel = "許可する";
-        return item;
     }
 
     // ------------------------------------------------- version / license
