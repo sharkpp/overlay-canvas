@@ -19,6 +19,13 @@ import java.util.List;
  * example デバッグ before developer mode is enabled) simply are not added,
  * or are added with {@code visible = false}.
  *
+ * <p>Menu items never carry icons (common screen-structure rule): the
+ * label alone is shown, even if legacy code still sets
+ * {@link Item#iconText}. Put デバッグ directly below バージョン情報, keep
+ * 初期設定 out of the menu (reach it from the bottom of the 設定 page)
+ * and ライセンス表示 out of the menu (open it from バージョン情報);
+ * see {@code docs/app-structure.md}.
+ *
  * <p>Attach it to the root {@link FrameLayout} that holds the page, then
  * call {@link #open()} from the header's hamburger button. Back-key handling
  * stays with the activity: check {@link #isOpen()} and {@link #close()}.
@@ -27,7 +34,12 @@ public final class DrawerMenu {
     public static final class Item {
         public final String id;
         public final String label;
-        public String iconText;      // short glyph shown left of the label
+        /**
+         * @deprecated Menu items have no icons; this is accepted for
+         * source compatibility with older code but is never displayed.
+         */
+        @Deprecated
+        public String iconText;
         public boolean selected;
         public boolean visible = true;
 
@@ -47,19 +59,16 @@ public final class DrawerMenu {
     private final LinearLayout panel;
     private final LinearLayout itemsColumn;
     private final List<Item> items = new ArrayList<Item>();
-    private final boolean showIcons;
     private final int panelWidthDp = 280;
     private Listener listener;
     private boolean open;
 
     /**
-     * @param appName   shown in the drawer header; null hides the header
-     * @param showIcons whether item icon glyphs are shown
+     * @param appName shown in the drawer header; null hides the header
      */
-    public DrawerMenu(Context c, Theme t, String appName, boolean showIcons) {
+    public DrawerMenu(Context c, Theme t, String appName) {
         context = c;
         theme = t;
-        this.showIcons = showIcons;
 
         scrim = new View(c);
         scrim.setBackgroundColor(0x66000000);
@@ -98,6 +107,18 @@ public final class DrawerMenu {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
     }
 
+    /**
+     * @deprecated Menu items have no icons, so {@code showIcons} is
+     * ignored. Kept so existing code compiles unchanged; use
+     * {@link #DrawerMenu(Context, Theme, String)} in new code.
+     * @param appName   shown in the drawer header; null hides the header
+     * @param showIcons ignored
+     */
+    @Deprecated
+    public DrawerMenu(Context c, Theme t, String appName, boolean showIcons) {
+        this(c, t, appName);
+    }
+
     public void setListener(Listener l) {
         listener = l;
     }
@@ -121,12 +142,7 @@ public final class DrawerMenu {
             row.setPadding(Ui.dp(context, 20), Ui.dp(context, 14),
                     Ui.dp(context, 16), Ui.dp(context, 14));
             if (it.selected) row.setBackgroundColor(theme.accentSoft);
-            if (showIcons && it.iconText != null && !it.iconText.isEmpty()) {
-                TextView icon = Ui.text(context, it.iconText, 16,
-                        it.selected ? theme.accent : theme.muted, false);
-                icon.setWidth(Ui.dp(context, 36));
-                row.addView(icon);
-            }
+            // No item icons (common rule); Item.iconText is never shown.
             TextView label = Ui.text(context, it.label, 16,
                     it.selected ? theme.accent : theme.ink, it.selected);
             label.setLayoutParams(Ui.weight());
