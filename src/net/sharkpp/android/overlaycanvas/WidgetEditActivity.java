@@ -143,7 +143,7 @@ public final class WidgetEditActivity extends BaseActivity {
 
     private LinearLayout previewCard() {
         LinearLayout card = Ui.card(this, theme);
-        card.addView(Ui.text(this, "プレビュー", 13, theme.muted, true));
+        card.addView(Ui.cardTitle(this, theme, "プレビュー"));
         previewBox = new FrameLayout(this);
         // Fixed dark stand-in screen in both appearances, so widget
         // colours judge as they will on the real overlay.
@@ -190,7 +190,7 @@ public final class WidgetEditActivity extends BaseActivity {
     private LinearLayout typeCard() {
         LinearLayout card = Ui.card(this, theme);
         if (Model.TYPE_CLOCK.equals(widget.type)) {
-            card.addView(Ui.text(this, "表示フォーマット（最大3行）", 15, theme.ink, true));
+            card.addView(Ui.cardTitle(this, theme, "表示フォーマット（最大3行）"));
             card.addView(Ui.text(this,
                     "行ごとに書式を選べます。カスタムでは yyyy/MM/dd HH:mm のような書式を直接書けます。",
                     12, theme.muted, false));
@@ -198,7 +198,7 @@ public final class WidgetEditActivity extends BaseActivity {
                 card.addView(clockSlot(slot));
             }
         } else if (Model.TYPE_BATTERY.equals(widget.type)) {
-            card.addView(Ui.text(this, "バッテリー表示", 15, theme.ink, true));
+            card.addView(Ui.cardTitle(this, theme, "バッテリー表示"));
             card.addView(check("残り%を表示", widget.showPercent,
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -218,7 +218,7 @@ public final class WidgetEditActivity extends BaseActivity {
                         }
                     }));
         } else if (Model.TYPE_NETWORK.equals(widget.type)) {
-            card.addView(Ui.text(this, "ネットワーク表示", 15, theme.ink, true));
+            card.addView(Ui.cardTitle(this, theme, "ネットワーク表示"));
             card.addView(check("種別（Wi-Fi / モバイル等）を表示", widget.showLabel,
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton b, boolean v) {
@@ -243,7 +243,7 @@ public final class WidgetEditActivity extends BaseActivity {
                 }), Ui.matchWrap());
             }
         } else if (Model.TYPE_NOTIFICATIONS.equals(widget.type)) {
-            card.addView(Ui.text(this, "通知アイコン表示", 15, theme.ink, true));
+            card.addView(Ui.cardTitle(this, theme, "通知アイコン表示"));
             if (!Perms.hasNotificationListener(this)) {
                 card.addView(Ui.text(this,
                         "⚠ 「通知へのアクセス」が未許可のため、このウィジェットは表示できません。",
@@ -274,7 +274,7 @@ public final class WidgetEditActivity extends BaseActivity {
                         }
                     }));
         } else if (Model.TYPE_IMAGE.equals(widget.type)) {
-            card.addView(Ui.text(this, "画像", 15, theme.ink, true));
+            card.addView(Ui.cardTitle(this, theme, "画像"));
             card.addView(Ui.text(this,
                     widget.imageFile.isEmpty() ? "未設定" : "設定済み（配置画面で拡大できます。"
                             + "粗さは元画像の解像度次第です）",
@@ -380,7 +380,7 @@ public final class WidgetEditActivity extends BaseActivity {
 
     private LinearLayout appearanceCard() {
         LinearLayout card = Ui.card(this, theme);
-        card.addView(Ui.text(this, "見た目", 15, theme.ink, true));
+        card.addView(Ui.cardTitle(this, theme, "見た目"));
         card.addView(slider("透明度（全体）", widget.alpha, 5, 100, "%",
                 new SliderListener() {
                     @Override public void onChange(int v) { widget.alpha = v; save(); }
@@ -496,7 +496,7 @@ public final class WidgetEditActivity extends BaseActivity {
 
     private LinearLayout geometryCard() {
         LinearLayout card = Ui.card(this, theme);
-        card.addView(Ui.text(this, "位置と大きさ（画面に対する%）", 15, theme.ink, true));
+        card.addView(Ui.cardTitle(this, theme, "位置と大きさ（画面に対する%）"));
         card.addView(Ui.text(this,
                 "配置画面でのドラッグでも変えられます。ここでは数値で細かく指定できます。",
                 12, theme.muted, false));

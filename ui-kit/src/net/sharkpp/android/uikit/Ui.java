@@ -119,7 +119,27 @@ public final class Ui {
         return v;
     }
 
-    /** Small section heading above a group of rows. */
+    /**
+     * Title at the top inside a card: 16sp, ink, bold, with a small
+     * bottom margin. This is the standard place for a group/section
+     * title (common screen rule: titles live inside the card, not as a
+     * heading above it). When a description belongs under the title,
+     * or the group should fold, use {@link Group} instead.
+     */
+    public static TextView cardTitle(Context c, Theme t, String s) {
+        TextView tv = text(c, s, 16, t.ink, true);
+        tv.setPadding(0, 0, 0, dp(c, 6));
+        return tv;
+    }
+
+    /**
+     * Small section heading above a group of rows.
+     *
+     * @deprecated Group/section titles belong inside the card
+     * ({@link #cardTitle} or {@link Group}); a heading above the card
+     * is not used. Kept only so older code keeps compiling.
+     */
+    @Deprecated
     public static TextView sectionTitle(Context c, Theme t, String s) {
         TextView tv = text(c, s, 13, t.accent, true);
         tv.setPadding(dp(c, 2), dp(c, 10), dp(c, 2), dp(c, 6));
@@ -209,7 +229,9 @@ public final class Ui {
                 LinearLayout head = row(c);
                 LinearLayout texts = column(c);
                 texts.setLayoutParams(weight());
-                texts.addView(text(c, title, 15, t.ink, true));
+                TextView titleView = cardTitle(c, t, title);
+                titleView.setPadding(0, 0, 0, 0);
+                texts.addView(titleView);
                 if (description != null && !description.isEmpty()) {
                     TextView d = text(c, description, 12, t.muted, false);
                     d.setPadding(0, dp(c, 2), 0, 0);

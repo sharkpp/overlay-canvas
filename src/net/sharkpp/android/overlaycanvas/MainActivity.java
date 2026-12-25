@@ -53,7 +53,7 @@ public final class MainActivity extends BaseActivity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.4.3";
+    private static final String VERSION = "0.4.5";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -510,7 +510,7 @@ public final class MainActivity extends BaseActivity {
     /** Editing preview: full-screen, or forced onto other apps. */
     private LinearLayout previewCard(final Model.CanvasDef c) {
         LinearLayout card = Ui.card(this, theme);
-        card.addView(Ui.text(this, "プレビュー", 15, theme.ink, true));
+        card.addView(Ui.cardTitle(this, theme, "プレビュー"));
         boolean landscape = Model.ORIENT_LANDSCAPE.equals(c.orientation);
         ThumbnailView thumb = new ThumbnailView(this, c, store);
         LinearLayout.LayoutParams thumbLp = landscape
@@ -794,7 +794,7 @@ public final class MainActivity extends BaseActivity {
 
     private void rebuildCommon() {
         LinearLayout appearance = Ui.card(this, theme);
-        appearance.addView(Ui.text(this, "外観（ライト／ダーク）", 16, theme.ink, true));
+        appearance.addView(Ui.cardTitle(this, theme, "外観（ライト／ダーク）"));
         appearance.addView(Appearance.buildSelector(this, theme, appearanceMode,
                 new Appearance.Listener() {
                     @Override public void onModeSelected(Appearance.Mode mode) {
@@ -804,7 +804,7 @@ public final class MainActivity extends BaseActivity {
         body.addView(appearance);
 
         LinearLayout backup = Ui.card(this, theme);
-        backup.addView(Ui.text(this, "設定のバックアップ", 16, theme.ink, true));
+        backup.addView(Ui.cardTitle(this, theme, "設定のバックアップ"));
         backup.addView(Ui.text(this,
                 "キャンバスとウィジェットの設定（画像を含む）をJSONファイルに保存／復元します。",
                 13, theme.muted, false));
@@ -897,7 +897,7 @@ public final class MainActivity extends BaseActivity {
     /** Diagnostics; only reachable in developer mode. */
     private void rebuildDebug() {
         LinearLayout state = Ui.card(this, theme);
-        state.addView(Ui.text(this, "状態", 16, theme.ink, true));
+        state.addView(Ui.cardTitle(this, theme, "状態"));
         int widgetCount = 0;
         for (Model.CanvasDef c : config.canvases) widgetCount += c.widgets.size();
         String previewId = store.previewCanvasId();
@@ -921,7 +921,7 @@ public final class MainActivity extends BaseActivity {
         body.addView(state);
 
         LinearLayout perms = Ui.card(this, theme);
-        perms.addView(Ui.text(this, "許可", 16, theme.ink, true));
+        perms.addView(Ui.cardTitle(this, theme, "許可"));
         perms.addView(Ui.text(this,
                 "他のアプリの上に表示: " + yesNo(Perms.canOverlay(this)) + "\n"
                         + "使用状況へのアクセス: " + yesNo(Perms.hasUsageAccess(this)) + "\n"
@@ -932,7 +932,7 @@ public final class MainActivity extends BaseActivity {
         body.addView(perms);
 
         LinearLayout actions = Ui.card(this, theme);
-        actions.addView(Ui.text(this, "操作", 16, theme.ink, true));
+        actions.addView(Ui.cardTitle(this, theme, "操作"));
         actions.addView(Ui.button(this, theme, "オーバーレイを再起動", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 OverlayService.stop(MainActivity.this);
