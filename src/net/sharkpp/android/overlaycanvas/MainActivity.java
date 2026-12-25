@@ -53,7 +53,7 @@ public final class MainActivity extends BaseActivity {
     private static final int SCREEN_LICENSE = 4;
     private static final int SCREEN_DEBUG = 5;
 
-    private static final String VERSION = "0.4.5";
+    private static final String VERSION = "0.4.7";
     private static final String REPO_URL = "https://github.com/sharkpp/overlay-canvas";
 
     private static final int REQ_EXPORT = 1001;
@@ -852,7 +852,7 @@ public final class MainActivity extends BaseActivity {
         o.appName = "かさねキャンバス";
         o.subName = "Overlay Canvas";
         o.versionText = "バージョン " + VERSION;
-        o.repositoryValue = REPO_URL + "（公開予定）";
+        o.repositoryValue = REPO_URL;
         o.onRepositoryClick = new View.OnClickListener() {
             @Override public void onClick(View v) {
                 startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(REPO_URL)));

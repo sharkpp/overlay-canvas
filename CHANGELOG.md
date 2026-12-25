@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.7 - 2026-12-26
+
+- GitHub公開に伴い、バージョン情報のリポジトリ表示から「（公開予定）」を
+  外した（リンク先は従来どおり https://github.com/sharkpp/overlay-canvas）。
+
 ## 0.4.6 - 2026-12-26
 
 - 共通UIライブラリ ui-kit の取り込みをコピー方式から git submodule
