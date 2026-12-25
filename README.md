@@ -75,7 +75,7 @@
 ## ビルド
 
 Gradle は使わず、`aapt2 → javac → d8 → zipalign → apksigner` の
-手動パイプラインです。共通UIライブラリ ui-kit（`ui-kit/` に同梱、
+手動パイプラインです。共通UIライブラリ ui-kit（git submodule `vendor/android-ui-kitchen-sink`、
 MIT）のソースを一緒にコンパイルします。外部ライブラリは
 使っていません。
 
@@ -90,4 +90,12 @@ MIT）のソースを一緒にコンパイルします。外部ライブラリ�
 
 ## ライセンス
 
-MIT（[LICENSE](LICENSE)）。同梱の共通UIライブラリ ui-kit も MIT です。
+MIT（[LICENSE](LICENSE)）。git submodule で参照する共通UIライブラリ ui-kit も MIT です。
+
+## ui-kit（git submodule）
+
+共通UIライブラリ ui-kit は
+[android-ui-kitchen-sink](https://github.com/sharkpp/android-ui-kitchen-sink)
+を git submodule（`vendor/android-ui-kitchen-sink`、v0.3.2 に固定）として
+参照しています。クローン時は `git clone --recurse-submodules`、既存の
+クローンでは `git submodule update --init` を実行してください。

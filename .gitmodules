@@ -1,0 +1,3 @@
+[submodule "vendor/android-ui-kitchen-sink"]
+	path = vendor/android-ui-kitchen-sink
+	url = https://github.com/sharkpp/android-ui-kitchen-sink.git

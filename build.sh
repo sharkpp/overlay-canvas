@@ -1,7 +1,7 @@
 #!/bin/bash
 # OverlayCanvas manual build: aapt2 -> javac -> d8 -> zipalign -> apksigner
 # Same pipeline as scoot-back-app/build.sh (no Gradle, no external libraries;
-# the shared ui-kit sources are compiled in from ui-kit/src)
+# the shared ui-kit sources are compiled in from vendor/android-ui-kitchen-sink/ui-kit/src (git submodule, v0.3.2))
 set -euo pipefail
 
 export JAVA_HOME="$HOME/workspace/tools/jdk17"
@@ -10,6 +10,11 @@ SDK="$HOME/workspace/tools/android-sdk"
 BT="$SDK/build-tools/34.0.0"
 ANDROID_JAR="$SDK/platforms/android-34/android.jar"
 PROJ="$HOME/workspace/overlay-canvas"
+# ui-kit comes from the android-ui-kitchen-sink git submodule.
+if [ ! -d "$PROJ/vendor/android-ui-kitchen-sink/ui-kit/src" ]; then
+    echo "ui-kit submodule が初期化されていません。git submodule update --init を実行してください" >&2
+    exit 1
+fi
 BUILD="$PROJ/build"
 rm -rf "$BUILD"
 mkdir -p "$BUILD/classes" "$BUILD/dex"
@@ -27,7 +32,7 @@ echo "== aapt2 link =="
 echo "== javac =="
 javac -source 8 -target 8 -encoding UTF-8 \
     -cp "$ANDROID_JAR" -d "$BUILD/classes" \
-    $(find "$PROJ/src" "$PROJ/ui-kit/src" -name '*.java')
+    $(find "$PROJ/src" "$PROJ/vendor/android-ui-kitchen-sink/ui-kit/src" -name '*.java')
 
 echo "== d8 =="
 "$BT/d8" --release --lib "$ANDROID_JAR" \

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6 - 2026-12-26
+
+- 共通UIライブラリ ui-kit の取り込みをコピー方式から git submodule
+  （`vendor/android-ui-kitchen-sink`、v0.3.2 = 4f5706e に固定）へ移行。
+  ui-kit のソースは従来コピーと同一のため挙動は不変。クローン時は
+  `git clone --recurse-submodules` か `git submodule update --init` が必要。
+
 ## 0.4.5 - 2026-12-25
 
 - カード内タイトルを統一。`ui-kit/` コピーを最新本体（キッチンシンク
